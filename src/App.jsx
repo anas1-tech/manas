@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, CupSoda, Package, Calculator as CalcIcon, Settings as Gear, Tv, Info, Copy, Receipt, Boxes, Wallet, LayoutGrid, QrCode, LogOut, BookOpen, ShieldCheck, Tag } from 'lucide-react';
+import { LayoutDashboard, CupSoda, Package, Calculator as CalcIcon, Settings as Gear, Tv, Info, Copy, Receipt, Boxes, Wallet, LayoutGrid, QrCode, LogOut, BookOpen, ShieldCheck, Tag, Wrench } from 'lucide-react';
 import SQL3 from '../supabase/updates/003_features.sql?raw';
 import SQL4 from '../supabase/updates/004_overhead.sql?raw';
 import SQL5 from '../supabase/updates/005_discounts.sql?raw';
 import SQL6 from '../supabase/updates/006_pricing.sql?raw';
-const UPDATE_SQL = `${SQL3}\n${SQL4}\n${SQL5}\n${SQL6}`;
+import SQL7 from '../supabase/updates/007_assets.sql?raw';
+const UPDATE_SQL = `${SQL3}\n${SQL4}\n${SQL5}\n${SQL6}\n${SQL7}`;
 import { StoreProvider, useStore, useAuth } from './lib/store.jsx';
 import { isRemote, schemaOutdated, supabase } from './lib/db.js';
 import { Link, Toasts, usePath } from './components/ui.jsx';
@@ -25,6 +26,7 @@ import QR from './pages/QR.jsx';
 import MenuAdmin from './pages/MenuAdmin.jsx';
 import Pricing from './pages/Pricing.jsx';
 import Offers from './pages/Offers.jsx';
+import Assets from './pages/Assets.jsx';
 
 // [المسار، الاسم، الأيقونة، الصفحة، للموظف؟، في شريط الجوال؟]
 const NAV = [
@@ -35,6 +37,7 @@ const NAV = [
   ['/materials', 'المواد', Package, Materials, false, false],
   ['/inventory', 'المخزون', Boxes, Inventory, false, false],
   ['/expenses', 'المصاريف', Wallet, Expenses, false, false],
+  ['/assets', 'المعدات والأدوات', Wrench, Assets, false, false],
   ['/pricing', 'التسعير الآمن', ShieldCheck, Pricing, false, false],
   ['/offers', 'العروض الترويجية', Tag, Offers, false, false],
   ['/calculator', 'الحاسبة', CalcIcon, Calculator, true, false],

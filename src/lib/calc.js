@@ -277,6 +277,13 @@ export function stockLevels(materials, products, moves, sales) {
   return { level, tracked: start, use };
 }
 
+/** إهلاك الشهر لمعدّة: السعر × العدد ÷ العمر بالأشهر */
+export const assetMonthly = (a) => ((Number(a.price) || 0) * (Number(a.qty) || 1)) / Math.max(1, Number(a.life_months) || 1);
+
+/** المعدات كمصاريف شهرية (تنضاف لقائمة المصاريف الثابتة) */
+export const assetExpenses = (assets = []) =>
+  assets.map((a) => ({ id: `asset:${a.id}`, name: `إهلاك ${a.name}`, category: 'معدات', amount: assetMonthly(a), period: 'month', _asset: true }));
+
 /** المصاريف الثابتة في الشهر قبل الاحتياطي */
 export function monthlyBase(expenses, s) {
   const days = Number(s.working_days) || 30;

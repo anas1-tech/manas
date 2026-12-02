@@ -3,3 +3,5 @@ dist
 dist-demo
 .env
 .env*.local
+data/*.xlsx
+الفواتير/

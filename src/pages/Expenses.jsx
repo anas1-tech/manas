@@ -3,18 +3,20 @@ import { Plus, Trash2, UserRound } from 'lucide-react';
 import { useStore } from '../lib/store.jsx';
 import { monthlyFixed, monthlyBase, bizOf, avgUnitProfit, breakEven, salesSummary, fullCost } from '../lib/calc.js';
 import { money, num, CUR } from '../lib/format.js';
-import { Field, NumInput, Modal, Empty, useConfirm, Combo, Select, Seg } from '../components/ui.jsx';
+import { Field, NumInput, Modal, Empty, useConfirm, Combo, Select, Seg, Link } from '../components/ui.jsx';
 
 const PERIODS = { day: 'يومياً', week: 'أسبوعياً', month: 'شهرياً', year: 'سنوياً' };
 const SUGGEST = ['إيجار', 'رواتب الموظفين (مع التأمينات والإقامات)', 'راتبي كمالك', 'كهرباء', 'ماء', 'إنترنت', 'اشتراك نقاط البيع', 'صيانة', 'تسويق وإعلان', 'رخص وسجل تجاري وبلدية', 'تأمين', 'قسط قرض', 'إهلاك معدات', 'نظافة'];
 const isOwner = (e) => /مالك|راتبي|صاحب|owner/i.test(`${e.name} ${e.category}`);
 
 export default function Expenses() {
-  const { expenses, settings, calc, products, sales, saveRows, deleteRow, saveSettings, oh } = useStore();
+  const { expenses: all, settings, calc, products, sales, saveRows, deleteRow, saveSettings, oh } = useStore();
+  const expenses = all.filter((e) => !e._asset);
+  const gear = all.filter((e) => e._asset).reduce((a, e) => a + e.amount, 0);
   const [edit, setEdit] = useState(null);
   const [confirm, confirmUi] = useConfirm();
-  const fixed = monthlyFixed(expenses, settings);
-  const base = monthlyBase(expenses, settings);
+  const fixed = monthlyFixed(all, settings);
+  const base = monthlyBase(all, settings);
   const reserve = fixed - base;
   const unit = avgUnitProfit(calc, products, sales, settings);
   const be = breakEven(fixed, unit.value, settings);
@@ -85,6 +87,14 @@ export default function Expenses() {
             );
           })}
         </div>
+      )}
+
+      {gear > 0 && (
+        <Link to="/assets" className="item" style={{ marginTop: 12, borderRadius: 16, borderBottomWidth: 1 }}>
+          <span className="item-title">إهلاك المعدات والأدوات</span>
+          <span className="item-sub">البراد والدلة والأجهزة… موزّع على عمرها</span>
+          <span className="item-end"><b className="num">{money(gear)}</b><span className="muted small">بالشهر · <span className="num">{Math.round((gear / (base || 1)) * 100)}%</span></span></span>
+        </Link>
       )}
 
       {edit && (

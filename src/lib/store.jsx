@@ -1,13 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { db, isRemote, supabase } from './db.js';
-import { DEFAULT_SETTINGS, makeCalc, overheadInfo } from './calc.js';
+import { DEFAULT_SETTINGS, makeCalc, overheadInfo, assetExpenses } from './calc.js';
 import { seedData } from './seed.js';
 
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 
-const EMPTY = { settings: DEFAULT_SETTINGS, materials: [], products: [], history: [], expenses: [], sales: [], moves: [], offers: [], staff: [], promos: [], role: 'admin', email: '' };
-const KEY = { materials: 'materials', products: 'products', price_history: 'history', expenses: 'expenses', sales: 'sales', stock_moves: 'moves', supplier_prices: 'offers', staff: 'staff', promos: 'promos' };
+const EMPTY = { settings: DEFAULT_SETTINGS, materials: [], products: [], history: [], expenses: [], sales: [], moves: [], offers: [], staff: [], promos: [], assets: [], role: 'admin', email: '' };
+const KEY = { materials: 'materials', products: 'products', price_history: 'history', expenses: 'expenses', sales: 'sales', stock_moves: 'moves', supplier_prices: 'offers', staff: 'staff', promos: 'promos', assets: 'assets' };
 
 export function StoreProvider({ children, enabled }) {
   const [data, setData] = useState(EMPTY);
@@ -128,9 +128,11 @@ export function StoreProvider({ children, enabled }) {
   const calc = useMemo(() => makeCalc(data.materials, data.products, data.settings), [data.materials, data.products, data.settings]);
   const isAdmin = data.role === 'admin';
   // نصيب كل منتج من الإيجار والكهرباء وغيرها
-  const oh = useMemo(() => overheadInfo(data.expenses, data.settings, data.sales, calc), [data.expenses, data.settings, data.sales, calc]);
+  // المعدات يتحسب إهلاكها الشهري كمصروف ثابت، فتدخل في كل الحسابات
+  const expenses = useMemo(() => [...data.expenses, ...assetExpenses(data.assets)], [data.expenses, data.assets]);
+  const oh = useMemo(() => overheadInfo(expenses, data.settings, data.sales, calc), [expenses, data.settings, data.sales, calc]);
 
-  const value = { ...data, calc, oh, isAdmin, loading, error, reload, toast, toasts, ...actions };
+  const value = { ...data, expenses, rawExpenses: data.expenses, calc, oh, isAdmin, loading, error, reload, toast, toasts, ...actions };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -180,3 +180,11 @@ test('ارتفاع سعر مادة ← تنبيه بالسعر الآمن الج
   assert.ok(al.some((a) => a.title.includes('ارتفعت تكلفة')));
   assert.ok(rows.length === 1);
 });
+
+test('المعدات: الإهلاك الشهري يدخل في المصاريف الثابتة', async () => {
+  const { assetMonthly, assetExpenses } = await import('./calc.js');
+  assert.equal(assetMonthly({ price: 120, qty: 2, life_months: 24 }), 10); // 240 ÷ 24
+  const e = assetExpenses([{ id: 'a', name: 'براد', price: 120, qty: 1, life_months: 12 }]);
+  const s = { ...DEFAULT_SETTINGS, biz: { contingency: 0 } };
+  assert.equal(monthlyFixed([{ amount: 1000, period: 'month' }, ...e], s), 1010);
+});
