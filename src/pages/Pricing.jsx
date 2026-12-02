@@ -86,14 +86,16 @@ export default function Pricing() {
             <BizNum k="card_fee" label="رسوم البطاقة" suffix="%" hint="متوسط مدى وفيزا" />
             <BizNum k="takeaway_share" label="طلبات سفري" suffix="%" hint="من كل الطلبات" />
             <BizNum k="pack_takeaway" label="تغليف إضافي للسفري" suffix={CUR} hint="كيس، حامل، غطاء، لكل حبة" />
-            <BizNum k="delivery_share" label="طلبات تطبيقات التوصيل" suffix="%" hint="من كل الطلبات" />
-            <BizNum k="delivery_commission" label="عمولة التطبيق" suffix="%" />
-            <BizNum k="pack_delivery" label="تغليف إضافي للتوصيل" suffix={CUR} hint="لكل حبة" />
-            <BizNum k="delivery_markup" label="زيادة سعر التطبيق عن المحل" suffix="%" hint="لو ترفع الأسعار على التطبيق" />
+            <BizNum k="delivery_share" label="تطبيقات التوصيل (اختياري)" suffix="%" hint="اتركه 0 لو ما تستخدم تطبيق" />
+            {ctx.mix.delivery > 0 && <>
+              <BizNum k="delivery_commission" label="عمولة التطبيق" suffix="%" />
+              <BizNum k="pack_delivery" label="تغليف إضافي للتوصيل" suffix={CUR} hint="لكل حبة" />
+              <BizNum k="delivery_markup" label="زيادة سعر التطبيق عن المحل" suffix="%" />
+            </>}
             <BizNum k="net_margin" label="هامش الربح الصافي المطلوب" suffix="%" hint="بعد كل المصاريف. يطلع منه السعر المقترح" />
             <BizNum k="near_margin" label="«قريب من التعادل» تحت" suffix="%" hint="الهامش الصافي أقل من هالنسبة" />
           </div>
-          <p className="muted small" style={{ margin: 0 }}>المحلي <b className="num">{Math.round(ctx.mix.dine * 100)}%</b> · سفري <b className="num">{Math.round(ctx.mix.take * 100)}%</b> · توصيل <b className="num">{Math.round(ctx.mix.delivery * 100)}%</b></p>
+          <p className="muted small" style={{ margin: 0 }}>المحلي <b className="num">{Math.round(ctx.mix.dine * 100)}%</b> · سفري <b className="num">{Math.round(ctx.mix.take * 100)}%</b>{ctx.mix.delivery > 0 && <> · توصيل <b className="num">{Math.round(ctx.mix.delivery * 100)}%</b></>}</p>
         </section>
       )}
 
@@ -244,7 +246,7 @@ function Detail({ r, ctx, onClose }) {
           <table className="table">
             <thead><tr><th>القناة</th><th className="n">نسبة الطلبات</th><th className="n">سعر القناة</th><th className="n">لا تنزل عن</th><th className="n">الآمن</th><th className="n">ربح الحبة</th></tr></thead>
             <tbody>
-              {Object.entries(r.channels).map(([k, ch]) => (
+              {Object.entries(r.channels).filter(([k, ch]) => k !== 'delivery' || ch.weight > 0).map(([k, ch]) => (
                 <tr key={k}>
                   <td>{ch.label}</td>
                   <td className="n num">{Math.round(ch.weight * 100)}%</td>
