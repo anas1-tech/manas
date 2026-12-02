@@ -1,19 +1,22 @@
 import { useState } from 'react';
-import { Plus, Trash2 } from 'lucide-react';
+import { Plus, Trash2, UserRound } from 'lucide-react';
 import { useStore } from '../lib/store.jsx';
-import { monthlyFixed, avgUnitProfit, breakEven, salesSummary, fullCost } from '../lib/calc.js';
+import { monthlyFixed, monthlyBase, bizOf, avgUnitProfit, breakEven, salesSummary, fullCost } from '../lib/calc.js';
 import { money, num, CUR } from '../lib/format.js';
 import { Field, NumInput, Modal, Empty, useConfirm, Combo, Select, Seg } from '../components/ui.jsx';
 
 const PERIODS = { day: 'يومياً', week: 'أسبوعياً', month: 'شهرياً', year: 'سنوياً' };
-const SUGGEST = ['إيجار', 'رواتب', 'كهرباء', 'ماء', 'إنترنت', 'اشتراك نقاط البيع', 'صيانة', 'تسويق', 'رخص وتجديدات', 'نظافة'];
+const SUGGEST = ['إيجار', 'رواتب الموظفين (مع التأمينات والإقامات)', 'راتبي كمالك', 'كهرباء', 'ماء', 'إنترنت', 'اشتراك نقاط البيع', 'صيانة', 'تسويق وإعلان', 'رخص وسجل تجاري وبلدية', 'تأمين', 'قسط قرض', 'إهلاك معدات', 'نظافة'];
+const isOwner = (e) => /مالك|راتبي|صاحب|owner/i.test(`${e.name} ${e.category}`);
 
 export default function Expenses() {
   const { expenses, settings, calc, products, sales, saveRows, deleteRow, saveSettings, oh } = useStore();
   const [edit, setEdit] = useState(null);
   const [confirm, confirmUi] = useConfirm();
   const fixed = monthlyFixed(expenses, settings);
-  const unit = avgUnitProfit(calc, products, sales);
+  const base = monthlyBase(expenses, settings);
+  const reserve = fixed - base;
+  const unit = avgUnitProfit(calc, products, sales, settings);
   const be = breakEven(fixed, unit.value, settings);
   const month = today().slice(0, 8) + '01';
   const sold = salesSummary(sales, calc, month, today());
@@ -43,7 +46,7 @@ export default function Expenses() {
           )}
         </div>
         <div className="stats">
-          <div className="stat"><span>المصاريف بالشهر</span><b className="num">{money(fixed)}</b><small>{CUR}</small></div>
+          <div className="stat"><span>المصاريف بالشهر</span><b className="num">{money(fixed)}</b><small>{reserve > 0 ? <>منها احتياطي <span className="num">{money(reserve)}</span> {CUR}</> : CUR}</small></div>
           <div className="stat"><span>باليوم</span><b className="num">{money(fixed / wd)}</b><small>على {wd} يوم شغل</small></div>
           <div className="stat" style={{ gridColumn: '1 / -1' }}>
             <span>هالشهر بعت</span>
@@ -54,9 +57,13 @@ export default function Expenses() {
         </div>
       </div>
 
-      <div className="row" style={{ marginBottom: 12 }}>
-        <span className="muted small">أيام الشغل بالشهر:</span>
-        <div style={{ width: 110 }}><NumInput value={settings.working_days ?? 30} onChange={(v) => v && saveSettings({ working_days: Number(v) })} suffix="يوم" /></div>
+      {expenses.length > 0 && !expenses.some(isOwner) && (
+        <div className="banner" style={{ background: 'var(--bad-soft)' }}><UserRound />ما أضفت راتبك كمالك. بدونه الأرباح تطلع أكبر من الحقيقة. اضغط «إضافة مصروف» واختر «راتبي كمالك».</div>
+      )}
+
+      <div className="row" style={{ marginBottom: 12, gap: 20 }}>
+        <span className="row"><span className="muted small">أيام الشغل بالشهر:</span><span style={{ width: 110 }}><NumInput value={settings.working_days ?? 30} onChange={(v) => v && saveSettings({ working_days: Number(v) })} suffix="يوم" /></span></span>
+        <Reserve settings={settings} saveSettings={saveSettings} />
       </div>
 
       {expenses.length > 0 && <Allocation oh={oh} settings={settings} saveSettings={saveSettings} calc={calc} products={products} />}
@@ -68,12 +75,12 @@ export default function Expenses() {
       ) : (
         <div className="list">
           {expenses.map((e) => {
-            const m = monthlyFixed([e], settings);
+            const m = monthlyBase([e], settings);
             return (
               <button className="item" key={e.id} onClick={() => setEdit({ ...e })}>
                 <span className="item-title">{e.name}</span>
                 <span className="item-sub"><span className="num">{money(Number(e.amount))}</span> {CUR} {PERIODS[e.period]}</span>
-                <span className="item-end"><b className="num">{money(m)}</b><span className="muted small">بالشهر · <span className="num">{Math.round((m / fixed) * 100)}%</span></span></span>
+                <span className="item-end"><b className="num">{money(m)}</b><span className="muted small">بالشهر · <span className="num">{Math.round((m / (base || 1)) * 100)}%</span></span></span>
               </button>
             );
           })}
@@ -106,6 +113,23 @@ export default function Expenses() {
       )}
       {confirmUi}
     </>
+  );
+}
+
+/** احتياطي الطوارئ: نسبة تنضاف فوق المصاريف الثابتة لأي شي مفاجئ */
+function Reserve({ settings, saveSettings }) {
+  const cur = bizOf(settings).contingency;
+  const [v, setV] = useState(cur);
+  const commit = () => {
+    const n = Number(v) || 0;
+    setV(n);
+    if (n !== cur) saveSettings({ biz: { ...(settings.biz || {}), contingency: n } });
+  };
+  return (
+    <span className="row" title="نسبة تنضاف فوق المصاريف الثابتة للطوارئ، الأفضل بين 5% و10%">
+      <span className="muted small">احتياطي طوارئ:</span>
+      <span style={{ width: 100 }}><NumInput value={v} onChange={setV} suffix="%" onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} /></span>
+    </span>
   );
 }
 

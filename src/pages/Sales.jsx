@@ -201,7 +201,7 @@ function Report() {
   const fixed = monthlyFixed(expenses, settings);
   const days = Math.max(1, Math.round((new Date(today()) - new Date(from)) / 864e5) + 1);
   const fixedShare = ((fixed * 12) / 365) * days; // نصيب الفترة من المصاريف الشهرية
-  const be = breakEven(fixed, avgUnitProfit(calc, products, sales).value, settings);
+  const be = breakEven(fixed, avgUnitProfit(calc, products, sales, settings).value, settings);
   const dailyTarget = fixed / (Number(settings.working_days) || 30);
 
   const chartDays = [];

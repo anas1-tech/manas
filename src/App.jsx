@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, CupSoda, Package, Calculator as CalcIcon, Settings as Gear, Tv, Info, Copy, Receipt, Boxes, Wallet, LayoutGrid, QrCode, LogOut, BookOpen } from 'lucide-react';
+import { LayoutDashboard, CupSoda, Package, Calculator as CalcIcon, Settings as Gear, Tv, Info, Copy, Receipt, Boxes, Wallet, LayoutGrid, QrCode, LogOut, BookOpen, ShieldCheck, Tag } from 'lucide-react';
 import SQL3 from '../supabase/updates/003_features.sql?raw';
 import SQL4 from '../supabase/updates/004_overhead.sql?raw';
 import SQL5 from '../supabase/updates/005_discounts.sql?raw';
-const UPDATE_SQL = `${SQL3}\n${SQL4}\n${SQL5}`;
+import SQL6 from '../supabase/updates/006_pricing.sql?raw';
+const UPDATE_SQL = `${SQL3}\n${SQL4}\n${SQL5}\n${SQL6}`;
 import { StoreProvider, useStore, useAuth } from './lib/store.jsx';
 import { isRemote, schemaOutdated, supabase } from './lib/db.js';
 import { Link, Toasts, usePath } from './components/ui.jsx';
@@ -22,6 +23,8 @@ import Expenses from './pages/Expenses.jsx';
 import Inventory from './pages/Inventory.jsx';
 import QR from './pages/QR.jsx';
 import MenuAdmin from './pages/MenuAdmin.jsx';
+import Pricing from './pages/Pricing.jsx';
+import Offers from './pages/Offers.jsx';
 
 // [المسار، الاسم، الأيقونة، الصفحة، للموظف؟، في شريط الجوال؟]
 const NAV = [
@@ -32,6 +35,8 @@ const NAV = [
   ['/materials', 'المواد', Package, Materials, false, false],
   ['/inventory', 'المخزون', Boxes, Inventory, false, false],
   ['/expenses', 'المصاريف', Wallet, Expenses, false, false],
+  ['/pricing', 'التسعير الآمن', ShieldCheck, Pricing, false, false],
+  ['/offers', 'العروض الترويجية', Tag, Offers, false, false],
   ['/calculator', 'الحاسبة', CalcIcon, Calculator, true, false],
   ['/settings', 'الإعدادات', Gear, Settings, false, false],
 ];
@@ -79,7 +84,7 @@ function Shell({ path }) {
         {outdated && isAdmin && (
           <div className="banner no-print">
             <Info />
-            <span style={{ flex: 1 }}>قاعدة البيانات تحتاج تحديث عشان تشتغل <b>المبيعات والمخزون والمصاريف والموردين والموظفين والصور</b>. انسخ الكود والصقه في Supabase ← SQL Editor ← Run، وبعدها حدّث الصفحة.</span>
+            <span style={{ flex: 1 }}>قاعدة البيانات تحتاج تحديث عشان تشتغل <b>المبيعات والمخزون والمصاريف والموردين والموظفين والصور والتسعير والعروض</b>. انسخ الكود والصقه في Supabase ← SQL Editor ← Run، وبعدها حدّث الصفحة.</span>
             <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(UPDATE_SQL); toast('انسخ كود التحديث'); }}><Copy size={16} /> انسخ الكود</button>
           </div>
         )}

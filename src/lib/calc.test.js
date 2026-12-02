@@ -90,7 +90,7 @@ test('المخزون: الاستلام ناقص المبيعات من بعد أ�
 
 test('نقطة التعادل والمصاريف', async () => {
   const { monthlyFixed, breakEven } = await import('./calc.js');
-  const s = { ...S, working_days: 30 };
+  const s = { ...S, working_days: 30, biz: { contingency: 0 } };
   const fixed = monthlyFixed([{ amount: 3000, period: 'month' }, { amount: 12000, period: 'year' }, { amount: 50, period: 'day' }], s);
   assert.equal(fixed, 3000 + 1000 + 1500);
   assert.equal(Math.round(breakEven(fixed, 2, s).perDay), 92); // 5500 ÷ 2 ÷ 30
@@ -107,7 +107,7 @@ test('توزيع المصاريف: بالتساوي على كل حبة', async (
   const { overheadInfo, fullCost } = await import('./calc.js');
   const karak = { id: 'k', sell_price: 4, items: [{ type: 'material', id: 'm1', qty: 200, unit: 'ml' }] };
   const calc = makeCalc([milk], [karak], S);
-  const s = { ...S, overhead_mode: 'unit', expected_units: 3000 };
+  const s = { ...S, overhead_mode: 'unit', expected_units: 3000, biz: { contingency: 0 } };
   const oh = overheadInfo([{ amount: 4500, period: 'month' }], s, [], calc);
   assert.equal(oh.perUnit, 1.5); // 4500 ÷ 3000
   const f = fullCost(calc.product('k'), oh);
@@ -122,7 +122,7 @@ test('توزيع المصاريف: حسب السعر ومن المبيعات', a
   const calc = makeCalc([milk], [karak], S);
   const d = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
   const sales = Array.from({ length: 30 }, (_, i) => ({ product_id: 'k', qty: 50, sale_date: d(i), unit_net: 4 }));
-  const oh = overheadInfo([{ amount: 1200, period: 'month' }], { ...S, overhead_mode: 'price' }, sales, calc);
+  const oh = overheadInfo([{ amount: 1200, period: 'month' }], { ...S, overhead_mode: 'price', biz: { contingency: 0 } }, sales, calc);
   assert.equal(oh.source, 'sales');
   assert.equal(Math.round(oh.units), 1500);
   assert.equal(oh.rate.toFixed(2), '0.20'); // 1200 ÷ (1500 × 4)

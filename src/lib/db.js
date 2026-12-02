@@ -11,15 +11,15 @@ export const supabase = isRemote ? createClient(URL, KEY) : null;
 // اسم الجدول ← المفتاح في حالة التطبيق
 export const TABLE_KEY = {
   materials: 'materials', products: 'products', price_history: 'history', expenses: 'expenses',
-  sales: 'sales', stock_moves: 'moves', supplier_prices: 'offers', staff: 'staff',
+  sales: 'sales', stock_moves: 'moves', supplier_prices: 'offers', staff: 'staff', promos: 'promos',
 };
-const NEW_TABLES = ['expenses', 'sales', 'stock_moves', 'supplier_prices', 'staff'];
+const NEW_TABLES = ['expenses', 'sales', 'stock_moves', 'supplier_prices', 'staff', 'promos'];
 
 // أعمدة انضافت في تحديثات لاحقة. لو قاعدة البيانات قديمة نحذفها قبل الحفظ بدل ما يفشل
 const NEW_COLS = {
   materials: ['density', 'min_stock'],
-  products: ['serving_unit', 'kind', 'name_en', 'description_en', 'image_url'],
-  settings: ['working_days', 'menu_lang', 'overhead_mode', 'expected_units'],
+  products: ['serving_unit', 'kind', 'name_en', 'description_en', 'image_url', 'expected_units'],
+  settings: ['working_days', 'menu_lang', 'overhead_mode', 'expected_units', 'biz'],
   sales: ['discount'],
 };
 export let schemaOutdated = false;
@@ -44,7 +44,7 @@ async function fetchAll(table, build = (q) => q) {
 const remoteDb = {
   async loadAll() {
     const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
-    const [s, m, p, h, e, sa, mv, of, st] = await Promise.all([
+    const [s, m, p, h, e, sa, mv, of, st, pr] = await Promise.all([
       supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
       fetchAll('materials', (q) => q.order('name')),
       fetchAll('products', (q) => q.order('sort').order('name')),
@@ -54,20 +54,23 @@ const remoteDb = {
       fetchAll('stock_moves', (q) => q.order('created_at')),
       fetchAll('supplier_prices', (q) => q.order('supplier')),
       fetchAll('staff', (q) => q.order('email')),
+      fetchAll('promos', (q) => q.order('date_from', { ascending: false })),
     ]);
     for (const r of [s, m, p, h]) if (r.error) throw r.error;
-    if ([e, sa, mv, of, st].some((r) => r.error)) markOutdated();
+    if ([e, sa, mv, of, st, pr].some((r) => r.error)) markOutdated();
     const probe = await supabase.from('products').select('kind,serving_unit').limit(1);
     const probe2 = await supabase.from('settings').select('overhead_mode,expected_units').limit(1);
     const probe3 = await supabase.from('sales').select('discount').limit(1);
-    if (probe.error || probe2.error || probe3.error) markOutdated();
+    const probe4 = await supabase.from('settings').select('biz').limit(1);
+    const probe5 = await supabase.from('products').select('expected_units').limit(1);
+    if (probe.error || probe2.error || probe3.error || probe4.error || probe5.error) markOutdated();
     const email = (await supabase.auth.getUser()).data.user?.email?.toLowerCase();
     const me = (st.data || []).find((x) => x.email.toLowerCase() === email);
     // قبل التحديث: أي حساب يعتبر مدير (مثل ما كان)
     const role = st.error ? 'admin' : me?.role || 'staff';
     return {
       settings: { ...DEFAULT_SETTINGS, ...(s.data || {}) }, materials: m.data, products: p.data, history: h.data,
-      expenses: e.data || [], sales: sa.data || [], moves: mv.data || [], offers: of.data || [], staff: st.data || [],
+      expenses: e.data || [], sales: sa.data || [], moves: mv.data || [], offers: of.data || [], staff: st.data || [], promos: pr.data || [],
       role, email,
     };
   },
@@ -135,7 +138,7 @@ function clean(row) {
 
 // ───────── تخزين محلي (وضع التجربة بدون Supabase) ─────────
 const LS = 'mans-cost-v1';
-const EMPTY = { expenses: [], sales: [], moves: [], offers: [], staff: [] };
+const EMPTY = { expenses: [], sales: [], moves: [], offers: [], staff: [], promos: [] };
 function readLocal() {
   try {
     const raw = localStorage.getItem(LS);

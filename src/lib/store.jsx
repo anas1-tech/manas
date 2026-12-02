@@ -6,8 +6,8 @@ import { seedData } from './seed.js';
 const Ctx = createContext(null);
 export const useStore = () => useContext(Ctx);
 
-const EMPTY = { settings: DEFAULT_SETTINGS, materials: [], products: [], history: [], expenses: [], sales: [], moves: [], offers: [], staff: [], role: 'admin', email: '' };
-const KEY = { materials: 'materials', products: 'products', price_history: 'history', expenses: 'expenses', sales: 'sales', stock_moves: 'moves', supplier_prices: 'offers', staff: 'staff' };
+const EMPTY = { settings: DEFAULT_SETTINGS, materials: [], products: [], history: [], expenses: [], sales: [], moves: [], offers: [], staff: [], promos: [], role: 'admin', email: '' };
+const KEY = { materials: 'materials', products: 'products', price_history: 'history', expenses: 'expenses', sales: 'sales', stock_moves: 'moves', supplier_prices: 'offers', staff: 'staff', promos: 'promos' };
 
 export function StoreProvider({ children, enabled }) {
   const [data, setData] = useState(EMPTY);

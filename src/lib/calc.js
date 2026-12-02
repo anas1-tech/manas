@@ -10,7 +10,57 @@ export const DEFAULT_SETTINGS = {
   default_waste: 0,
   overhead_mode: 'unit', // unit = بالتساوي على كل حبة، price = حسب سعر المنتج، off = بدون
   expected_units: null,  // كم حبة تبيع بالشهر (تقدير). لو فاضي ناخذه من مبيعات آخر 30 يوم
+  biz: {},               // إعدادات التسعير (الرسوم، القنوات، الاحتياطي…) انظر BIZ_DEFAULTS
 };
+
+/** إعدادات التسعير. أي قيمة ناقصة تاخذ الافتراضي */
+export const BIZ_DEFAULTS = {
+  card_share: 70,          // % من الطلبات تُدفع بالبطاقة (مدى/فيزا)
+  card_fee: 1.2,           // % متوسط رسوم البطاقة من المبلغ الشامل
+  takeaway_share: 0,       // % من الطلبات سفري
+  delivery_share: 0,       // % من الطلبات عبر تطبيقات التوصيل
+  delivery_commission: 20, // % عمولة تطبيق التوصيل
+  pack_takeaway: 0,        // تغليف إضافي لكل حبة سفري (كيس، حامل، غطاء إضافي) ر.س
+  pack_delivery: 0,        // تغليف إضافي لكل حبة توصيل ر.س
+  delivery_markup: 0,      // % زيادة سعر التطبيق عن سعر المحل
+  contingency: 5,          // % احتياطي طوارئ فوق المصاريف الثابتة
+  net_margin: 15,          // % هامش الربح الصافي المطلوب (بعد كل المصاريف)
+  near_margin: 8,          // % تحت هالنسبة نقول «قريب من التعادل»
+  profit_target: 0,        // هدف الربح الشهري ر.س
+};
+
+export function bizOf(s) {
+  const o = { ...BIZ_DEFAULTS };
+  for (const [k, v] of Object.entries(s?.biz || {})) if (k in o && v !== '' && v != null && Number.isFinite(Number(v))) o[k] = Number(v);
+  return o;
+}
+
+/**
+ * القنوات (محلي / سفري / توصيل): رسوم كل قناة ونسبة الطلبات منها.
+ * الرسوم تنحسب من السعر الشامل: البطاقة (مدى/فيزا) للمحلي والسفري، والعمولة للتوصيل.
+ */
+export function channelSetup(s) {
+  const b = bizOf(s);
+  const card = (b.card_share / 100) * (b.card_fee / 100);
+  const chans = {
+    dine: { label: 'محلي', fee: card, pack: 0, markup: 0 },
+    take: { label: 'سفري', fee: card, pack: b.pack_takeaway, markup: 0 },
+    delivery: { label: 'توصيل', fee: b.delivery_commission / 100, pack: b.pack_delivery, markup: b.delivery_markup / 100 },
+  };
+  const d = Math.min(100, Math.max(0, b.delivery_share));
+  const t = Math.min(100 - d, Math.max(0, b.takeaway_share));
+  const mix = { dine: (100 - d - t) / 100, take: t / 100, delivery: d / 100 };
+  const f = s?.vat_registered ? 1 + (Number(s.vat_rate) || 0) / 100 : 1;
+  return { b, chans, mix, f };
+}
+
+/** متوسط رسوم الدفع/العمولة (نسبة من سعر الحبة) والتغليف الإضافي حسب نسبة كل قناة */
+export function blendedVar(s) {
+  const { chans, mix } = channelSetup(s);
+  let feeRate = 0, pack = 0;
+  for (const k of Object.keys(chans)) { feeRate += mix[k] * (1 + chans[k].markup) * chans[k].fee; pack += mix[k] * chans[k].pack; }
+  return { feeRate, pack };
+}
 
 export const vatFactor = (s) => 1 + (Number(s?.vat_rate) || 0) / 100;
 
@@ -227,15 +277,21 @@ export function stockLevels(materials, products, moves, sales) {
   return { level, tracked: start, use };
 }
 
-/** المصاريف الثابتة في الشهر */
-export function monthlyFixed(expenses, s) {
+/** المصاريف الثابتة في الشهر قبل الاحتياطي */
+export function monthlyBase(expenses, s) {
   const days = Number(s.working_days) || 30;
   const f = { day: days, week: 52 / 12, month: 1, year: 1 / 12 };
   return expenses.reduce((a, e) => a + (Number(e.amount) || 0) * (f[e.period] ?? 1), 0);
 }
 
+/** المصاريف الثابتة في الشهر شاملة احتياطي الطوارئ */
+export function monthlyFixed(expenses, s) {
+  return monthlyBase(expenses, s) * (1 + bizOf(s).contingency / 100);
+}
+
 /** ربح الكوب المتوسط: من مبيعات آخر 30 يوم إن وجدت، وإلا متوسط المنتجات */
-export function avgUnitProfit(calc, products, sales) {
+export function avgUnitProfit(calc, products, sales, s) {
+  const v = s ? blendedVar(s) : { feeRate: 0, pack: 0 };
   const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
   let qty = 0, profit = 0;
   for (const sa of sales) {
@@ -244,13 +300,14 @@ export function avgUnitProfit(calc, products, sales) {
     if (!c || c.noRecipe) continue;
     const net = sa.unit_net != null ? Number(sa.unit_net) : c.net;
     const cost = sa.unit_cost != null ? Number(sa.unit_cost) : c.total;
-    qty += Number(sa.qty);
-    profit += (net - cost) * Number(sa.qty);
+    const q = Number(sa.qty);
+    qty += q;
+    profit += (net - cost) * q - (Number(sa.unit_price) * v.feeRate + v.pack) * q;
   }
   if (qty > 0) return { value: profit / qty, from: 'sales' };
   const list = products.filter((p) => !p.is_component && (p.kind || 'product') === 'product').map((p) => calc.product(p.id)).filter((c) => c && !c.noRecipe && c.net > 0);
   if (!list.length) return { value: null, from: 'none' };
-  return { value: list.reduce((a, c) => a + c.profit, 0) / list.length, from: 'products' };
+  return { value: list.reduce((a, c) => a + c.profit - (c.shelf * v.feeRate + v.pack), 0) / list.length, from: 'products' };
 }
 
 /** نقطة التعادل */
@@ -362,8 +419,12 @@ export function overheadFor(c, oh) {
   if (!oh?.active || !c || c.product.is_component || c.product.kind === 'addon') return 0;
   if (oh.mode === 'price') return c.net * oh.rate;
   // العرض يتحمل نصيب كل حبة فيه
-  const pieces = c.product.kind === 'combo' ? (c.product.items || []).reduce((a, it) => a + (it.type === 'product' ? toBase(it.qty, it.unit) : 0), 0) || 1 : 1;
-  return oh.perUnit * pieces;
+  return oh.perUnit * piecesOf(c);
+}
+
+/** كم حبة داخل المنتج (الكومبو فيه أكثر من حبة) */
+export function piecesOf(c) {
+  return c.product.kind === 'combo' ? (c.product.items || []).reduce((a, it) => a + (it.type === 'product' ? toBase(it.qty, it.unit) : 0), 0) || 1 : 1;
 }
 
 /** التكلفة الكاملة والربح الصافي */

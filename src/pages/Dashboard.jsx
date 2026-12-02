@@ -7,12 +7,15 @@ import { today } from './Sales.jsx';
 import { num } from '../lib/format.js';
 import { money, pct, CUR, date } from '../lib/format.js';
 import { Empty, Delta, Link, navigate } from '../components/ui.jsx';
+import Alerts from '../components/Alerts.jsx';
+import { usePricing } from '../lib/usePricing.js';
 
 const ICON = { good: CircleCheck, warn: CircleAlert, bad: OctagonAlert };
 
 export default function Dashboard() {
   const { products, materials, history, settings, calc, loadSample, sales, expenses } = useStore();
   const { info } = useStock();
+  const { alerts } = usePricing();
   const [sort, setSort] = useState('margin');
 
   const sellable = useMemo(() => products.filter((p) => !p.is_component).map((p) => calc.product(p.id)).filter(Boolean), [products, calc]);
@@ -90,6 +93,7 @@ export default function Dashboard() {
         </div>
       </div>
 
+      <Alerts items={alerts} max={4} title="تنبيهات ذكية" />
       <Business sales={sales} expenses={expenses} calc={calc} products={products} settings={settings} />
       {(() => {
         const low = materials.filter((m) => ['out', 'low'].includes(info.get(m.id)?.status));
@@ -167,7 +171,7 @@ function Business({ sales, expenses, calc, products, settings }) {
   const day = salesSummary(sales, calc, t, t);
   const month = salesSummary(sales, calc, t.slice(0, 8) + '01', t);
   const fixed = monthlyFixed(expenses, settings);
-  const be = breakEven(fixed, avgUnitProfit(calc, products, sales).value, settings);
+  const be = breakEven(fixed, avgUnitProfit(calc, products, sales, settings).value, settings);
   if (!sales.length && !fixed) {
     return (
       <div className="banner" style={{ background: 'var(--brand-2)' }}>
