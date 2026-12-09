@@ -349,6 +349,17 @@ alter table public.products add column if not exists allergens jsonb default '[]
 -- الزبون يختار السكر / الحبق والنعناع لهالصنف؟ (فاضي = تلقائي: المشروبات اللي لها وصفة)
 alter table public.products add column if not exists ask_sugar boolean;
 alter table public.products add column if not exists ask_herbs boolean;
+-- حالة الصنف: ok متوفر · out نفد · hidden مخفي من المنيو · note يُباع مع ملاحظة للزبون
+alter table public.products add column if not exists stock_status text default 'ok';
+alter table public.products add column if not exists stock_note text default '';
+
+-- أدوار جديدة: كاشير ومطبخ
+alter table public.staff drop constraint if exists staff_role_check;
+alter table public.staff add constraint staff_role_check check (role in ('admin','staff','cashier','kitchen'));
+create or replace function public.staff_role() returns text
+language sql stable security definer set search_path = public as $$
+  select coalesce((select role from public.staff where lower(email) = lower(auth.jwt() ->> 'email')), 'staff')
+$$;
 
 -- المنيو العام (سعر الشراء ما يطلع للزبون)
 drop view if exists public.public_menu;
@@ -357,12 +368,13 @@ select p.id, p.name, p.size, p.category, p.description, p.serving_ml, p.sort,
   p.kind, p.name_en, p.description_en, p.image_url, p.calories, p.allergens,
   coalesce(p.ask_sugar, p.buy_price is null and p.kind = 'product') as ask_sugar,
   coalesce(p.ask_herbs, p.buy_price is null and p.kind = 'product') as ask_herbs,
+  coalesce(p.stock_status, 'ok') as stock_status, coalesce(p.stock_note, '') as stock_note,
   case when s.vat_registered and not p.price_includes_vat
        then round(p.sell_price * (1 + s.vat_rate / 100), 2)
        else p.sell_price end as shelf_price
 from public.products p
 cross join public.settings s
-where s.id = 1 and p.on_menu and not p.is_component and p.sell_price > 0;
+where s.id = 1 and p.on_menu and not p.is_component and p.sell_price > 0 and coalesce(p.stock_status, 'ok') <> 'hidden';
 revoke all on public.public_menu from anon;
 grant select on public.public_menu to anon, authenticated;
 
@@ -437,13 +449,15 @@ begin
     if q is null or q <> trunc(q) or q not between 1 and 20 then raise exception 'الكمية غير صحيحة'; end if;
     select * into m from public.public_menu where id = line ->> 'id';
     if not found then raise exception 'فيه صنف ما عاد متوفر، حدّث الصفحة'; end if;
+    if m.stock_status = 'out' then raise exception 'نفد: % %', m.name, coalesce(m.size, ''); end if;
     v_sugar := case when m.ask_sugar then coalesce(line ->> 'sugar', 'مضبوط') else '' end;
     v_herb := case when m.ask_herbs then coalesce(line ->> 'herb', 'بدون') else '' end;
     if v_sugar not in ('', 'بدون', 'خفيف', 'مضبوط', 'زيادة') or v_herb not in ('', 'بدون', 'حبق', 'نعناع', 'مخلوط') then
       raise exception 'اختيار غير صحيح';
     end if;
     v_items := v_items || jsonb_build_object('id', m.id, 'name', m.name, 'size', coalesce(m.size, ''), 'qty', q, 'price', m.shelf_price,
-      'sugar', v_sugar, 'herb', v_herb, 'note', left(coalesce(line ->> 'note', ''), 100));
+      'sugar', v_sugar, 'herb', v_herb, 'note', left(coalesce(line ->> 'note', ''), 100),
+      'stock', case when m.stock_status = 'note' then m.stock_note else '' end);
     v_total := v_total + m.shelf_price * q;
   end loop;
   insert into public.orders (table_num, items, total, note)
@@ -459,6 +473,7 @@ declare
   o public.orders;
   s public.settings;
 begin
+  if public.staff_role() not in ('admin', 'staff', 'cashier') then raise exception 'ما عندك صلاحية الكاشير'; end if;
   update public.orders set paid_at = now(), updated_at = now()
   where id = p_id and paid_at is null and status <> 'cancelled'
   returning * into o;
@@ -481,4 +496,21 @@ begin
   alter publication supabase_realtime add table public.orders;
 exception when duplicate_object then null;
 end $$;
+
+-- الكاشير والمدير يوقفون صنف أو حجم («نفد») ويرجعونه
+create or replace function public.set_stock(p_ids text[], p_status text, p_note text default '') returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.staff_role() not in ('admin', 'cashier') then raise exception 'ما عندك صلاحية'; end if;
+  if p_status not in ('ok', 'out', 'hidden', 'note') then raise exception 'حالة غير صحيحة'; end if;
+  update public.products set stock_status = p_status, stock_note = case when p_status = 'ok' then '' else left(coalesce(p_note, ''), 120) end, updated_at = now()
+  where id = any(p_ids);
+end $$;
+revoke all on function public.set_stock(text[], text, text), public.staff_role() from public, anon, authenticated;
+grant execute on function public.set_stock(text[], text, text), public.staff_role() to authenticated;
+
+-- المطبخ ما يسجل مبيعات
+drop policy if exists "sales_insert" on public.sales;
+create policy "sales_insert" on public.sales for insert to authenticated with check (public.staff_role() in ('admin', 'staff', 'cashier'));
+
 notify pgrst, 'reload schema';

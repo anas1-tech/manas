@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { CircleCheck, Minus, Plus, Banknote, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { CircleCheck, Minus, Plus, Banknote, ShoppingBag } from 'lucide-react';
 import { db } from '../lib/db.js';
 import Wordmark from '../components/Wordmark.jsx';
 import { AllergenWarning, NutritionNote } from '../components/Nutrition.jsx';
@@ -7,32 +7,59 @@ import { money, CUR } from '../lib/format.js';
 import { Modal, Field, Seg } from '../components/ui.jsx';
 import { SUGAR, HERBS, cupText } from '../lib/cupOptions.js';
 
-/** منيو الطاولة: يفتح من الباركود، الزبون يطلب ويدفع عند الكاشير */
+const price = (v) => (Number.isInteger(Number(v)) ? String(Number(v)) : money(Number(v)));
+
+/**
+ * منيو الجوال. مع باركود الطاولة (token) الزبون يطلب ويدفع عند الكاشير،
+ * وبدونه (من يفتح رابط المنيو بجواله) يتصفح الأسعار بس.
+ */
 export default function OrderMenu({ token }) {
   const [data, setData] = useState(null);
-  const [table, setTable] = useState(undefined);
+  const [table, setTable] = useState(null);
   const [err, setErr] = useState('');
   const [cart, setCart] = useState([]); // [{id, sugar, herb, note, qty}]
   const [cup, setCup] = useState(null); // الكوب اللي يختار له الزبون
+  const [open, setOpen] = useState(false); // سلة الطلب
   const [note, setNote] = useState('');
   const [sending, setSending] = useState(false);
+  const [active, setActive] = useState('');
+  const tabs = useRef(null);
   const saved = `order:${token}`;
-  const [done, setDone] = useState(() => { try { return JSON.parse(sessionStorage.getItem(saved)); } catch { return null; } });
+  const [done, setDone] = useState(() => { try { return token && JSON.parse(sessionStorage.getItem(saved)); } catch { return null; } });
 
-  const load = () => Promise.all([db.loadMenu(), db.tableInfo(token)])
+  const load = () => Promise.all([db.loadMenu(), token ? db.tableInfo(token) : null])
     .then(([m, t]) => { setData(m); setTable(t); })
     .catch(() => setErr('ما قدرنا نحمّل المنيو. تأكد من الإنترنت وحدّث الصفحة.'));
   useEffect(() => {
-    document.title = 'اطلب من طاولتك';
+    document.title = token ? 'اطلب من طاولتك' : 'المنيو';
     load();
+    const t = setInterval(load, 60_000); // عشان «نفد» يتحدث
+    return () => clearInterval(t);
   }, [token]);
+
+  // القسم اللي على الشاشة يتلوّن في الشريط
+  useEffect(() => {
+    if (!data) return undefined;
+    const secs = [...document.querySelectorAll('[data-cat]')];
+    const io = new IntersectionObserver((es) => {
+      const hit = es.find((e) => e.isIntersecting);
+      if (hit) setActive(hit.target.dataset.cat);
+    }, { rootMargin: '-150px 0px -65% 0px' });
+    secs.forEach((s) => io.observe(s));
+    return () => io.disconnect();
+  }, [data]);
+  useEffect(() => {
+    tabs.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
+  }, [active]);
 
   if (!data) return <div className="order-page" aria-busy={!err}>{err && <p role="alert">{err}</p>}</div>;
 
+  const canOrder = table != null;
   const byId = new Map(data.items.map((i) => [i.id, i]));
-  const lines = cart.filter((l) => byId.has(l.id)).map((l) => ({ ...l, it: byId.get(l.id) }));
+  const lines = cart.filter((l) => byId.has(l.id) && byId.get(l.id).stock_status !== 'out').map((l) => ({ ...l, it: byId.get(l.id) }));
   const total = lines.reduce((a, l) => a + Number(l.it.shelf_price) * l.qty, 0);
   const count = lines.reduce((a, l) => a + l.qty, 0);
+
   // الأكواب المتطابقة تنجمع في سطر واحد
   const keyOf = (l) => JSON.stringify([l.id, l.sugar || '', l.herb || '', l.note || '']);
   const change = (item, d) => setCart((c) => {
@@ -40,7 +67,7 @@ export default function OrderMenu({ token }) {
     if (!found) return d > 0 ? [...c, { ...item, qty: d }] : c;
     return c.map((l) => (l === found ? { ...l, qty: Math.min(20, l.qty + d) } : l)).filter((l) => l.qty > 0);
   });
-  const qtyOf = (id) => cart.reduce((a, l) => a + (l.id === id ? l.qty : 0), 0);
+  const qtyOf = (id) => lines.reduce((a, l) => a + (l.id === id ? l.qty : 0), 0);
   const add = (s) => {
     if (!s.ask_sugar && !s.ask_herbs) return change({ id: s.id }, 1);
     setCup({ id: s.id, sugar: s.ask_sugar ? 'مضبوط' : '', herb: s.ask_herbs ? 'بدون' : '', note: '' });
@@ -54,6 +81,10 @@ export default function OrderMenu({ token }) {
     if (!g.has(it.name)) g.set(it.name, []);
     g.get(it.name).push(it);
   }
+  const goTo = (cat) => {
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    document.getElementById(`cat-${[...cats.keys()].indexOf(cat)}`)?.scrollIntoView({ behavior: calm ? 'auto' : 'smooth', block: 'start' });
+  };
 
   const send = async () => {
     setSending(true);
@@ -64,6 +95,7 @@ export default function OrderMenu({ token }) {
       setDone(res);
       setCart([]);
       setNote('');
+      setOpen(false);
       window.scrollTo(0, 0);
     } catch (e) {
       setErr(e.message || 'ما انرسل الطلب، حاول مرة ثانية.');
@@ -71,14 +103,20 @@ export default function OrderMenu({ token }) {
     }
     setSending(false);
   };
-  const again = () => { sessionStorage.removeItem(saved); setDone(null); };
 
   return (
     <div className="order-page">
-      <header className="order-head">
-        <h1><Wordmark title={data.shop.shop_name || 'مأنس'} /></h1>
-        {table != null && <span className="table-badge">طاولة <b className="num">{table}</b></span>}
-      </header>
+      <div className="order-top">
+        <header className="order-head">
+          <h1><Wordmark title={data.shop.shop_name || 'مأنس'} /></h1>
+          {canOrder && <span className="table-badge">طاولة <b className="num">{table}</b></span>}
+        </header>
+        {!done && cats.size > 1 && (
+          <nav className="cat-tabs" ref={tabs} aria-label="أقسام المنيو">
+            {[...cats.keys()].map((c) => <button key={c} aria-current={active === c} onClick={() => goTo(c)}>{c}</button>)}
+          </nav>
+        )}
+      </div>
 
       {done ? (
         <section className="order-done" role="status">
@@ -86,72 +124,97 @@ export default function OrderMenu({ token }) {
           <h2>وصل طلبك للمطبخ</h2>
           <p>طلب رقم <b className="num">{done.num}</b> · طاولة <b className="num">{done.table_num}</b></p>
           <div className="pay-note"><Banknote aria-hidden="true" /><span>الدفع على الكاشير<b><span className="num">{money(Number(done.total))}</span> {CUR}</b></span></div>
-          <button className="btn" onClick={again}>اطلب شي ثاني</button>
+          <button className="btn" onClick={() => { sessionStorage.removeItem(saved); setDone(null); }}>اطلب شي ثاني</button>
         </section>
       ) : (
         <>
-          {table == null && <p className="banner" role="alert">رمز الطاولة غير صالح. تقدر تشوف المنيو وتطلب من الكاشير.</p>}
-          {[...cats].map(([cat, names]) => (
-            <section key={cat} className="order-cat">
+          {token && !canOrder && <p className="banner" role="alert">رمز الطاولة غير صالح. تقدر تشوف المنيو وتطلب من الكاشير.</p>}
+          {[...cats].map(([cat, names], ci) => (
+            <section key={cat} id={`cat-${ci}`} data-cat={cat} className="order-cat">
               <h2>{cat}</h2>
               {[...names].map(([name, sizes]) => {
-                const first = sizes.find((s) => s.image_url) || sizes[0];
+                const pic = sizes.find((s) => s.image_url);
+                const desc = sizes.find((s) => s.description)?.description;
+                const notes = [...new Set(sizes.filter((s) => s.stock_note && s.stock_status !== 'ok').map((s) => (sizes.length > 1 && s.size ? `${s.size}: ${s.stock_note}` : s.stock_note)))];
                 return (
                   <article className="order-item" key={name}>
                     <div className="order-item-head">
-                      {first.image_url && <img src={first.image_url} alt="" loading="lazy" />}
                       <div>
                         <h3>{name}</h3>
-                        {sizes[0].description && <p className="muted small">{sizes[0].description}</p>}
+                        {desc && <p>{desc}</p>}
                         <AllergenWarning keys={[...new Set(sizes.flatMap((s) => s.allergens || []))]} />
+                        {notes.map((n) => <small className="stock-note" key={n}>{n}</small>)}
                       </div>
+                      {pic && <img src={pic.image_url} alt="" loading="lazy" />}
                     </div>
-                    {sizes.map((s) => (
-                      <div className="order-size" key={s.id}>
-                        <span className="order-size-name">
-                          {s.size || 'السعر'}
-                          {s.calories != null && <small><span className="num">{Number(s.calories)}</span> سعرة</small>}
-                        </span>
-                        <b><span className="num">{money(Number(s.shelf_price))}</span> <span className="muted small">{CUR}</span></b>
-                        {table != null && (s.ask_sugar || s.ask_herbs || !qtyOf(s.id) ? (
-                          <button className="btn sm" onClick={() => add(s)} aria-label={`أضف ${name} ${s.size || ''}`}>
-                            <Plus /> أضف{qtyOf(s.id) > 0 && <span className="num">({qtyOf(s.id)})</span>}
-                          </button>
-                        ) : (
-                          <span className="counter">
-                            <button onClick={() => change({ id: s.id }, -1)} aria-label={`نقّص ${name} ${s.size || ''}`}><Minus size={16} /></button>
-                            <span className="num">{qtyOf(s.id)}</span>
-                            <button onClick={() => change({ id: s.id }, 1)} aria-label={`زيد ${name} ${s.size || ''}`}><Plus size={16} /></button>
-                          </span>
-                        ))}
-                      </div>
-                    ))}
+                    <div className="pills">
+                      {sizes.map((s) => {
+                        const out = s.stock_status === 'out';
+                        const body = (
+                          <>
+                            <span className="pill-size">{s.size || 'السعر'}</span>
+                            <b className="num">{price(s.shelf_price)}</b>
+                            {out ? <span className="pill-out">نفد</span> : s.calories != null && <span className="pill-cal"><span className="num">{Number(s.calories)}</span> سعرة</span>}
+                            {qtyOf(s.id) > 0 && <span className="pill-badge num">{qtyOf(s.id)}</span>}
+                          </>
+                        );
+                        return canOrder && !out
+                          ? <button key={s.id} className="pill" onClick={() => add(s)} aria-label={`أضف ${name} ${s.size || ''} بـ ${price(s.shelf_price)}`}>{body}</button>
+                          : <div key={s.id} className={`pill static${out ? ' out' : ''}`}>{body}</div>;
+                      })}
+                    </div>
                   </article>
                 );
               })}
             </section>
           ))}
           <NutritionNote items={data.items} />
+          <footer className="order-foot">
+            {data.shop.menu_note && <p>{data.shop.menu_note}</p>}
+            <p>الأسعار بالريال{data.shop.vat_registered ? ' وشاملة الضريبة' : ''}.{!canOrder && ' للطلب تواصل مع الكاشير.'}</p>
+          </footer>
 
-          {count > 0 && (
-            <div className="cart-bar">
-              <ul>
-                {lines.map((l) => (
-                  <li key={keyOf(l)}>
-                    <span><span className="num">{l.qty}</span>× {l.it.name} {l.it.size}{cupText(l) && <small className="cup-opts">{cupText(l)}</small>}</span>
-                    <span className="num">{money(Number(l.it.shelf_price) * l.qty)}</span>
-                    <button className="btn icon ghost" onClick={() => change(l, -1)} aria-label={`شيل واحد من ${l.it.name} ${cupText(l)}`}><X size={15} /></button>
-                  </li>
-                ))}
-              </ul>
-              <input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة على الطلب كله (اختياري)" aria-label="ملاحظة على الطلب كله" />
-              {err && <p role="alert" style={{ color: 'var(--bad)', margin: 0 }}>{err}</p>}
-              <button className="btn primary" disabled={sending} onClick={send}>
-                {sending ? 'جاري الإرسال…' : <>أرسل الطلب · <span className="num">{money(total)}</span> {CUR}</>}
+          {count > 0 && canOrder && (
+            <div className="cartbar">
+              <button onClick={() => setOpen(true)}>
+                <span className="cartbar-count"><ShoppingBag aria-hidden="true" /><b className="num">{count}</b></span>
+                <span>راجع طلبك</span>
+                <b className="num">{money(total)} {CUR}</b>
               </button>
-              <small className="muted">الدفع على الكاشير</small>
             </div>
           )}
+        </>
+      )}
+
+      {open && !done && (
+        <>
+          <div className="sheet-back" onClick={() => setOpen(false)} />
+          <div className="order-sheet" role="dialog" aria-modal="true" aria-label="طلبك">
+            <h2>طلبك · طاولة <span className="num">{table}</span></h2>
+            <ul className="cart-lines">
+              {lines.map((l) => (
+                <li key={keyOf(l)}>
+                  <span>
+                    {l.it.name} {l.it.size}
+                    {cupText(l) && <small className="cup-opts">{cupText(l)}</small>}
+                    {l.it.stock_status === 'note' && l.it.stock_note && <small className="cup-opts">{l.it.stock_note}</small>}
+                    <small className="muted num">{money(Number(l.it.shelf_price) * l.qty)}</small>
+                  </span>
+                  <span className="counter">
+                    <button onClick={() => change(l, -1)} aria-label={`نقّص ${l.it.name} ${cupText(l)}`}><Minus size={16} /></button>
+                    <span className="num">{l.qty}</span>
+                    <button onClick={() => change(l, 1)} aria-label={`زيد ${l.it.name} ${cupText(l)}`}><Plus size={16} /></button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة على الطلب كله (اختياري)" aria-label="ملاحظة على الطلب كله" />
+            {err && <p role="alert" style={{ color: 'var(--bad)', margin: 0 }}>{err}</p>}
+            <button className="btn primary big" disabled={sending || !count} onClick={send}>
+              {sending ? 'جاري الإرسال…' : <>أرسل الطلب · <span className="num">{money(total)}</span> {CUR}</>}
+            </button>
+            <small className="muted" style={{ textAlign: 'center' }}>الدفع على الكاشير</small>
+          </div>
         </>
       )}
 

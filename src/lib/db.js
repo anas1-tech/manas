@@ -19,7 +19,7 @@ const NEW_TABLES = ['expenses', 'sales', 'stock_moves', 'supplier_prices', 'staf
 // أعمدة انضافت في تحديثات لاحقة. لو قاعدة البيانات قديمة نحذفها قبل الحفظ بدل ما يفشل
 const NEW_COLS = {
   materials: ['density', 'min_stock'],
-  products: ['serving_unit', 'kind', 'name_en', 'description_en', 'image_url', 'expected_units', 'buy_price', 'calories', 'allergens', 'ask_sugar', 'ask_herbs'],
+  products: ['serving_unit', 'kind', 'name_en', 'description_en', 'image_url', 'expected_units', 'buy_price', 'calories', 'allergens', 'ask_sugar', 'ask_herbs', 'stock_status', 'stock_note'],
   settings: ['working_days', 'menu_lang', 'overhead_mode', 'expected_units', 'biz'],
   sales: ['discount'],
 };
@@ -65,7 +65,7 @@ const remoteDb = {
     const probe3 = await supabase.from('sales').select('discount').limit(1);
     const probe4 = await supabase.from('settings').select('biz').limit(1);
     const probe5 = await supabase.from('products').select('expected_units').limit(1);
-    const probe6 = await supabase.from('products').select('buy_price,calories,allergens,ask_sugar,ask_herbs').limit(1);
+    const probe6 = await supabase.from('products').select('buy_price,calories,allergens,ask_sugar,ask_herbs,stock_status,stock_note').limit(1);
     const probe7 = await supabase.from('orders').select('id').limit(1);
     if ([probe, probe2, probe3, probe4, probe5, probe6, probe7].some((r) => r.error)) markOutdated();
     const email = (await supabase.auth.getUser()).data.user?.email?.toLowerCase();
@@ -162,6 +162,10 @@ const remoteDb = {
     const { error } = await supabase.rpc('pay_order', { p_id: id });
     if (error) throw error;
   },
+  async setStock(ids, status, note = '') {
+    const { error } = await supabase.rpc('set_stock', { p_ids: ids, p_status: status, p_note: note });
+    if (error) throw error;
+  },
   subscribeOrders(onChange) {
     const ch = supabase.channel('orders-live').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, onChange);
     ch.subscribe();
@@ -242,10 +246,10 @@ const localDb = {
     const d = readLocal();
     const s = d.settings;
     const f = 1 + (Number(s.vat_rate) || 0) / 100;
-    const items = d.products.filter((p) => p.on_menu && !p.is_component && Number(p.sell_price) > 0).map((p) => ({
+    const items = d.products.filter((p) => p.on_menu && !p.is_component && Number(p.sell_price) > 0 && p.stock_status !== 'hidden').map((p) => ({
       id: p.id, name: p.name, size: p.size, category: p.category, description: p.description, serving_ml: p.serving_ml, sort: p.sort,
       kind: p.kind || 'product', name_en: p.name_en, description_en: p.description_en, image_url: p.image_url,
-      calories: p.calories, allergens: p.allergens,
+      calories: p.calories, allergens: p.allergens, stock_status: p.stock_status || 'ok', stock_note: p.stock_note || '',
       ask_sugar: asks(p, 'ask_sugar'), ask_herbs: asks(p, 'ask_herbs'),
       shelf_price: s.vat_registered && !p.price_includes_vat ? +(p.sell_price * f).toFixed(2) : p.sell_price,
     }));
@@ -268,8 +272,10 @@ const localDb = {
     const lines = items.map(({ id, qty, sugar, herb, note: cupNote }) => {
       const m = menu.find((x) => x.id === id);
       if (!m) throw new Error('فيه صنف ما عاد متوفر، حدّث الصفحة');
+      if (m.stock_status === 'out') throw new Error(`نفد: ${m.name} ${m.size || ''}`.trim());
       return {
         id, name: m.name, size: m.size || '', qty, price: Number(m.shelf_price),
+        stock: m.stock_status === 'note' ? m.stock_note : '',
         sugar: m.ask_sugar ? sugar || 'مضبوط' : '', herb: m.ask_herbs ? herb || 'بدون' : '', note: String(cupNote || '').slice(0, 100),
       };
     });
@@ -302,6 +308,11 @@ const localDb = {
       id: crypto.randomUUID(), sale_date: day, product_id: l.id, product_name: `${l.name} ${l.size}`.trim(), qty: l.qty,
       unit_price: l.price, unit_net: s.vat_registered ? l.price / (1 + s.vat_rate / 100) : l.price, created_by: 'demo', created_at: o.paid_at,
     })));
+    writeLocal(d);
+  },
+  async setStock(ids, status, note = '') {
+    const d = readLocal();
+    d.products = d.products.map((p) => (ids.includes(p.id) ? { ...p, stock_status: status, stock_note: status === 'ok' ? '' : note } : p));
     writeLocal(d);
   },
   subscribeOrders(onChange) { return this.subscribe(onChange); },

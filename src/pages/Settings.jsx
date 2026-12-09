@@ -178,19 +178,22 @@ function ImportPreview({ preview, onClose, onApply }) {
   );
 }
 
+const ROLES = [['cashier', 'كاشير'], ['kitchen', 'مطبخ'], ['staff', 'موظف'], ['admin', 'مدير']];
+
 /** الموظفين: المدير يشوف كل شي، الموظف يسجل مبيعات ويشوف المنيو والحاسبة */
 function StaffSection() {
   const { staff, saveRows, deleteRow, email: me } = useStore();
   const [name, setName] = useState('');
   const [user, setUser] = useState('');
-  const [role, setRole] = useState('staff');
+  const [role, setRole] = useState('cashier');
   const toEmail = (u) => (u.includes('@') ? u.trim().toLowerCase() : `${u.trim().toLowerCase()}@example.com`);
   const shown = (e) => e.replace(/@example\.com$/, '');
   return (
     <section className="panel grid">
       <h2><Users size={20} style={{ verticalAlign: -3 }} /> الموظفين</h2>
       <p className="muted small" style={{ margin: 0 }}>
-        <b>الموظف</b> يسجل المبيعات ويشوف الأسعار والمنيو بس، بدون التكاليف والأرباح. <b>المدير</b> يشوف كل شي.
+        <b>الكاشير</b> يستلم الدفع ويسجل المبيعات ويوقف الأصناف اللي نفدت. <b>المطبخ</b> يشوف الطلبات ويجهزها بس.
+        <b>الموظف</b> يسجل المبيعات ويستلم الدفع بدون إيقاف الأصناف. كلهم بدون التكاليف والأرباح. <b>المدير</b> يشوف كل شي.
         <br />لإضافة موظف: سوّ له دخول في Supabase ← Authentication ← Add user بإيميل مثل <span dir="ltr">ali@example.com</span>، وبعدها أضفه هنا باسم المستخدم <span dir="ltr">ali</span>.
       </p>
       {staff.length > 0 && (
@@ -202,7 +205,7 @@ function StaffSection() {
                 <td dir="ltr" style={{ textAlign: 'right' }}>{shown(x.email)}</td>
                 <td>
                   <Select className="select input" style={{ minHeight: 34, padding: '4px 8px' }} value={x.role} disabled={x.email === me} onChange={(e) => saveRows('staff', [{ ...x, role: e.target.value }], 'تحدّثت الصلاحية')}>
-                    <option value="admin">مدير</option><option value="staff">موظف</option>
+                    {ROLES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                   </Select>
                 </td>
                 <td style={{ width: 36 }}>{x.email !== me && <button className="btn icon ghost" style={{ width: 32, minHeight: 32 }} aria-label="شيل" onClick={() => deleteRow('staff', x.email, 'انشال')}><Trash2 size={15} /></button>}</td>
@@ -216,7 +219,7 @@ function StaffSection() {
         <Field label="اسم المستخدم أو الإيميل"><input className="input" dir="ltr" value={user} onChange={(e) => setUser(e.target.value)} /></Field>
       </div>
       <div className="row">
-        <Seg value={role} onChange={setRole} label="الصلاحية" options={[['staff', 'موظف'], ['admin', 'مدير']]} />
+        <Seg value={role} onChange={setRole} label="الصلاحية" options={ROLES} />
         <button className="btn" disabled={!user.trim()} onClick={() => { saveRows('staff', [{ email: toEmail(user), name: name.trim(), role }], 'انضاف'); setName(''); setUser(''); }}><UserPlus size={16} /> أضف</button>
       </div>
     </section>

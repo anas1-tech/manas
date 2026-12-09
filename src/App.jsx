@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { LayoutDashboard, CupSoda, Package, Calculator as CalcIcon, Settings as Gear, Tv, Info, Copy, Receipt, Boxes, Wallet, LayoutGrid, QrCode, LogOut, BookOpen, ShieldCheck, Tag, Wrench, ChefHat, Armchair } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { LayoutDashboard, CupSoda, Package, Calculator as CalcIcon, Settings as Gear, Tv, Info, Copy, Receipt, Boxes, Wallet, LayoutGrid, QrCode, LogOut, BookOpen, ShieldCheck, Tag, Wrench, ChefHat, Armchair, Ban } from 'lucide-react';
 import SQL3 from '../supabase/updates/003_features.sql?raw';
 import SQL4 from '../supabase/updates/004_overhead.sql?raw';
 import SQL5 from '../supabase/updates/005_discounts.sql?raw';
@@ -31,23 +31,25 @@ import Assets from './pages/Assets.jsx';
 import OrderMenu from './pages/OrderMenu.jsx';
 import Kitchen from './pages/Kitchen.jsx';
 import Tables from './pages/Tables.jsx';
+import Availability from './pages/Availability.jsx';
 
-// [المسار، الاسم، الأيقونة، الصفحة، للموظف؟، في شريط الجوال؟]
+// [المسار، الاسم، الأيقونة، الصفحة، أدوار غير المدير اللي تشوفها، في شريط الجوال؟] (المدير يشوف كل شي)
 const NAV = [
-  ['/', 'الرئيسية', LayoutDashboard, Dashboard, false, true],
-  ['/sales', 'المبيعات', Receipt, Sales, true, true],
-  ['/kitchen', 'المطبخ والكاشير', ChefHat, Kitchen, true, false],
-  ['/tables', 'الطاولات والباركود', Armchair, Tables, false, false],
-  ['/menu-admin', 'المنيو', BookOpen, MenuAdmin, false, true],
-  ['/products', 'المنتجات', CupSoda, Products, false, true],
-  ['/materials', 'المواد', Package, Materials, false, false],
-  ['/inventory', 'المخزون', Boxes, Inventory, false, false],
-  ['/expenses', 'المصاريف', Wallet, Expenses, false, false],
-  ['/assets', 'المعدات والأدوات', Wrench, Assets, false, false],
-  ['/pricing', 'التسعير الآمن', ShieldCheck, Pricing, false, false],
-  ['/offers', 'العروض الترويجية', Tag, Offers, false, false],
-  ['/calculator', 'الحاسبة', CalcIcon, Calculator, true, false],
-  ['/settings', 'الإعدادات', Gear, Settings, false, false],
+  ['/', 'الرئيسية', LayoutDashboard, Dashboard, null, true],
+  ['/sales', 'المبيعات', Receipt, Sales, ['staff', 'cashier'], true],
+  ['/kitchen', 'المطبخ والكاشير', ChefHat, Kitchen, ['staff', 'cashier', 'kitchen'], false],
+  ['/availability', 'إيقاف الأصناف', Ban, Availability, ['cashier'], false],
+  ['/tables', 'الطاولات والباركود', Armchair, Tables, null, false],
+  ['/menu-admin', 'المنيو', BookOpen, MenuAdmin, null, true],
+  ['/products', 'المنتجات', CupSoda, Products, null, true],
+  ['/materials', 'المواد', Package, Materials, null, false],
+  ['/inventory', 'المخزون', Boxes, Inventory, null, false],
+  ['/expenses', 'المصاريف', Wallet, Expenses, null, false],
+  ['/assets', 'المعدات والأدوات', Wrench, Assets, null, false],
+  ['/pricing', 'التسعير الآمن', ShieldCheck, Pricing, null, false],
+  ['/offers', 'العروض الترويجية', Tag, Offers, null, false],
+  ['/calculator', 'الحاسبة', CalcIcon, Calculator, ['staff', 'cashier'], false],
+  ['/settings', 'الإعدادات', Gear, Settings, null, false],
 ];
 const EXTRA = { '/report': Report, '/qr': QR, '/more': More };
 
@@ -57,8 +59,7 @@ export default function App() {
   const session = useAuth();
   if (path === '/menu') {
     // باركود الطاولة يفتح المنيو مع الطلب
-    const table = new URLSearchParams(location.search).get('t');
-    return table ? <OrderMenu token={table} /> : <Menu />;
+    return <PublicMenu />;
   }
   if (session === undefined) return <div className="login" aria-busy="true" />;
   if (!session) return <Login />;
@@ -69,17 +70,28 @@ export default function App() {
   );
 }
 
+/** باركود الطاولة ← طلب. الجوال ← منيو الجوال. الشاشة العريضة ← شاشة المحل */
+function PublicMenu() {
+  const table = new URLSearchParams(location.search).get('t');
+  const phone = useSyncExternalStore(
+    (f) => { const m = matchMedia('(max-width: 700px)'); m.addEventListener('change', f); return () => m.removeEventListener('change', f); },
+    () => matchMedia('(max-width: 700px)').matches,
+  );
+  const tv = new URLSearchParams(location.search).get('tv') === '1';
+  return table ? <OrderMenu token={table} /> : phone && !tv ? <OrderMenu token={null} /> : <Menu />;
+}
+
 function Shell({ path }) {
-  const { loading, error, toasts, settings, reload, toast, isAdmin } = useStore();
+  const { loading, error, toasts, settings, reload, toast, isAdmin, role } = useStore();
   const [outdated, setOutdated] = useState(schemaOutdated);
   useEffect(() => {
     const h = () => setOutdated(true);
     window.addEventListener('schema-outdated', h);
     return () => window.removeEventListener('schema-outdated', h);
   }, []);
-  const allowed = NAV.filter((n) => isAdmin || n[4]);
+  const allowed = NAV.filter((n) => isAdmin || n[4]?.includes(role));
   const found = allowed.find(([p]) => p === path)?.[3] || (isAdmin || path === '/more' ? EXTRA[path] : null);
-  const Page = found || (isAdmin ? Dashboard : Sales);
+  const Page = found || (isAdmin ? Dashboard : allowed[0]?.[3] || Sales);
   const link = ([p, l, I]) => <Link key={p} to={p} className="nav-link" aria-current={path === p ? 'page' : undefined}><I aria-hidden="true" />{l}</Link>;
   const mobile = isAdmin ? [...NAV.filter((n) => n[5]), ['/more', 'المزيد', LayoutGrid]] : [...allowed, ['/more', 'المزيد', LayoutGrid]];
   return (
@@ -112,9 +124,9 @@ function Shell({ path }) {
 
 /** صفحة «المزيد» للجوال */
 function More() {
-  const { isAdmin } = useStore();
+  const { isAdmin, role } = useStore();
   const items = [
-    ...NAV.filter((n) => isAdmin || n[4]).map(([p, l, I]) => [p, l, I]),
+    ...NAV.filter((n) => isAdmin || n[4]?.includes(role)).map(([p, l, I]) => [p, l, I]),
     ...(isAdmin ? [['/qr', 'رمز QR للمنيو', QrCode], ['/report', 'تقرير التكاليف', Info]] : []),
   ];
   return (

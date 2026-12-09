@@ -10,10 +10,12 @@ const minutes = (o) => Math.max(0, Math.round((Date.now() - new Date(o.created_a
 
 /** شاشة المطبخ (وش أحضّر) والكاشير (مين ما دفع) */
 export default function Kitchen() {
-  const { toast, reload } = useStore();
+  const { toast, reload, role } = useStore();
+  const canPay = role !== 'kitchen';
   const [orders, setOrders] = useState(null);
   const [err, setErr] = useState('');
-  const [tab, setTab] = useState('kitchen');
+  const [tabState, setTab] = useState('kitchen');
+  const tab = canPay ? tabState : 'kitchen';
   const [sound, setSound] = useState(false);
   const audio = useRef(null);
   const seen = useRef(null);
@@ -76,7 +78,7 @@ export default function Kitchen() {
       <div className="page-head">
         <div><h1>{tab === 'kitchen' ? 'المطبخ' : 'الكاشير'}</h1><p>{tab === 'kitchen' ? 'الطلبات توصل هنا برقم الطاولة.' : 'بعد استلام المبلغ ينسجل الطلب في المبيعات.'}</p></div>
         <div className="row">
-          <Seg value={tab} onChange={setTab} label="الشاشة" options={[['kitchen', `المطبخ (${cooking.length})`], ['cashier', `الكاشير (${unpaid.length})`]]} />
+          {canPay && <Seg value={tab} onChange={setTab} label="الشاشة" options={[['kitchen', `المطبخ (${cooking.length})`], ['cashier', `الكاشير (${unpaid.length})`]]} />}
           <button className="btn" aria-pressed={sound} onClick={toggleSound}>{sound ? <Bell /> : <BellOff />} {sound ? 'الجرس شغال' : 'شغّل الجرس'}</button>
         </div>
       </div>
@@ -97,7 +99,7 @@ export default function Kitchen() {
                 </div>
               </header>
               <ul>
-                {o.items.map((l, i) => <li key={i}><b className="num">{l.qty}×</b><span>{l.name} {l.size && <span className="size-tag">{l.size}</span>}{cupText(l) && <small className="cup-opts">{cupText(l)}</small>}</span></li>)}
+                {o.items.map((l, i) => <li key={i}><b className="num">{l.qty}×</b><span>{l.name} {l.size && <span className="size-tag">{l.size}</span>}{cupText(l) && <small className="cup-opts">{cupText(l)}</small>}{l.stock && <small className="cup-opts">⚠ {l.stock}</small>}</span></li>)}
               </ul>
               {o.note && <p className="ticket-note">{o.note}</p>}
               {tab === 'cashier' && <div className="receipt-total final"><span>المطلوب</span><b><span className="num">{money(Number(o.total))}</span> {CUR}</b></div>}
