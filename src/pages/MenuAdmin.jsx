@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Plus, Tv, Eye, EyeOff, ChevronUp, ChevronDown, X, Pencil } from 'lucide-react';
 import { useStore } from '../lib/store.jsx';
+import { isPiece } from '../lib/calc.js';
+import { AllergenPicker } from '../components/Nutrition.jsx';
 import { money, CUR } from '../lib/format.js';
 import { Field, NumInput, Modal, Empty, Combo, Link, navigate } from '../components/ui.jsx';
 
@@ -72,7 +74,7 @@ export default function MenuAdmin() {
                   <span className="item-title">
                     {r.name}
                     {!visible && <span className="chip">مخفي</span>}
-                    {r.items.every((p) => !(p.items || []).some((it) => it.id)) && <span className="chip">بدون وصفة</span>}
+                    {r.items.every((p) => !isPiece(p) && !(p.items || []).some((it) => it.id)) && <span className="chip">بدون وصفة</span>}
                   </span>
                   <span className="item-sub chips" style={{ marginTop: 4 }}>
                     {r.items.map((p) => (
@@ -111,7 +113,8 @@ function MenuItemDialog({ isNew, row, onClose }) {
   const [nameEn, setNameEn] = useState(first?.name_en || '');
   const [category, setCategory] = useState(row?.category === 'بدون تصنيف' ? '' : row?.category || cats[0] || '');
   const [desc, setDesc] = useState(first?.description || '');
-  const [sizes, setSizes] = useState(() => (row ? row.items.map((p) => ({ id: p.id, size: p.size || '', price: p.sell_price, on: p.on_menu })) : [{ size: '', price: '', on: true }]));
+  const [allergens, setAllergens] = useState(() => [...new Set((row?.items || []).flatMap((p) => p.allergens || []))]);
+  const [sizes, setSizes] = useState(() => (row ? row.items.map((p) => ({ id: p.id, size: p.size || '', price: p.sell_price, cal: p.calories ?? '', on: p.on_menu })) : [{ size: '', price: '', on: true }]));
   const [err, setErr] = useState('');
 
   const usePreset = (list) => setSizes(list.map((s) => ({ size: s, price: '', on: true })));
@@ -139,6 +142,7 @@ function MenuItemDialog({ isNew, row, onClose }) {
         id: prev?.id || crypto.randomUUID(),
         name: n, name_en: nameEn.trim(), category: category.trim(), description: desc.trim(),
         size: s.size.trim(), sell_price: Number(s.price) || 0, on_menu: s.on, sort: baseSort + k * 0.01,
+        calories: s.cal === '' || s.cal == null ? null : Number(s.cal), allergens,
       };
     });
     // الأحجام اللي انشالت من القائمة: نخفيها بدل ما نحذفها (عشان المبيعات والوصفات)
@@ -167,6 +171,7 @@ function MenuItemDialog({ isNew, row, onClose }) {
               <div key={i} className="row" style={{ flexWrap: 'nowrap', gap: 8 }}>
                 <div style={{ flex: 1.3 }}><Combo value={s.size} onChange={(v) => setSize(i, { size: v })} options={allSizes} placeholder="بدون حجم" label={`الحجم ${i + 1}`} /></div>
                 <div style={{ flex: 1 }}><NumInput value={s.price} onChange={(v) => setSize(i, { price: v })} suffix={CUR} aria-label={`السعر ${i + 1}`} /></div>
+                <div style={{ flex: 0.9 }}><NumInput value={s.cal ?? ''} onChange={(v) => setSize(i, { cal: v })} suffix="سعرة" aria-label={`السعرات ${i + 1}`} /></div>
                 <button type="button" className="btn icon ghost" aria-label="شيل الحجم" onClick={() => setSizes((x) => x.filter((_, j) => j !== i))} disabled={sizes.length === 1}><X size={16} /></button>
               </div>
             ))}
@@ -174,6 +179,8 @@ function MenuItemDialog({ isNew, row, onClose }) {
           <button type="button" className="btn sm" style={{ justifySelf: 'start', marginTop: 4 }} onClick={() => setSizes((x) => [...x, { size: '', price: '', on: true }])}><Plus size={15} /> حجم ثاني</button>
           <small>{settings.vat_registered ? 'الأسعار شاملة الضريبة.' : 'السعر اللي يدفعه الزبون.'}{!isNew && ' الحجم اللي تشيله ينخفى من المنيو ويبقى محفوظ.'}</small>
         </Field>
+
+        <Field label="مسببات الحساسية (تطلع للزبون)" group><AllergenPicker value={allergens} onChange={setAllergens} /></Field>
 
         {err && <p role="alert" style={{ color: 'var(--bad)', margin: 0 }}>{err}</p>}
         <div className="row">

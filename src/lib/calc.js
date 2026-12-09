@@ -126,6 +126,9 @@ export function suggestPrice(cost, s, marginPct = s.target_margin) {
   return { net, shelf, rounded: Math.ceil(shelf * 2 - 1e-9) / 2 };
 }
 
+/** منتج يُشترى جاهز بالحبة (له سعر شراء بدل الوصفة) */
+export const isPiece = (p) => p.buy_price != null && !p.is_component && (p.kind || 'product') === 'product';
+
 /**
  * يبني حاسبة لكل المنتجات (مع دعم المنتجات المدموجة داخل بعض).
  * overrides: { [materialId]: package_price } للمحاكاة.
@@ -144,7 +147,14 @@ export function makeCalc(materials, products, s, overrides = {}) {
     const lines = [];
     const issues = [];
     let raw = 0;
-    for (const it of p.items || []) {
+    const piece = isPiece(p);
+    if (piece) {
+      // منتج جاهز: تكلفته سعر شرائه (شامل الضريبة)
+      const buy = Number(p.buy_price) || 0;
+      raw = s.vat_registered ? buy / vatFactor(s) : buy;
+      lines.push({ type: 'buy', id: 'buy', name: 'سعر الشراء', cost: raw, baseQty: 0 });
+    }
+    for (const it of piece ? [] : p.items || []) {
       const qtyBase = toBase(it.qty, it.unit);
       const ub = baseOf(it.unit);
       if (!it.id) { lines.push({ ...it, name: '', cost: 0, baseQty: 0, empty: true }); continue; }
@@ -178,7 +188,7 @@ export function makeCalc(materials, products, s, overrides = {}) {
       return sp && !sp.is_component ? acc + priceParts(sp, s).shelf * toBase(it.qty, it.unit) : acc;
     }, 0);
     const profit = net - total;
-    const noRecipe = !(p.items || []).some((it) => it.id);
+    const noRecipe = piece ? !(Number(p.buy_price) > 0) : !(p.items || []).some((it) => it.id);
     const margin = net > 0 && !noRecipe ? profit / net : null;
     const liquidMl = lines.filter((l) => l.base === 'ml').reduce((a, l) => a + l.baseQty, 0);
     const res = { id, product: p, lines, raw, waste, total, net, shelf, vat, profit, margin, liquidMl, issues, noRecipe, itemsShelf, status: p.is_component ? 'none' : noRecipe ? 'norecipe' : marginStatus(margin, s) };

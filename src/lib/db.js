@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { DEFAULT_SETTINGS } from './calc.js';
 import { seedData } from './seed.js';
+import { asks } from './cupOptions.js';
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -18,7 +19,7 @@ const NEW_TABLES = ['expenses', 'sales', 'stock_moves', 'supplier_prices', 'staf
 // أعمدة انضافت في تحديثات لاحقة. لو قاعدة البيانات قديمة نحذفها قبل الحفظ بدل ما يفشل
 const NEW_COLS = {
   materials: ['density', 'min_stock'],
-  products: ['serving_unit', 'kind', 'name_en', 'description_en', 'image_url', 'expected_units'],
+  products: ['serving_unit', 'kind', 'name_en', 'description_en', 'image_url', 'expected_units', 'buy_price', 'calories', 'allergens', 'ask_sugar', 'ask_herbs'],
   settings: ['working_days', 'menu_lang', 'overhead_mode', 'expected_units', 'biz'],
   sales: ['discount'],
 };
@@ -64,7 +65,9 @@ const remoteDb = {
     const probe3 = await supabase.from('sales').select('discount').limit(1);
     const probe4 = await supabase.from('settings').select('biz').limit(1);
     const probe5 = await supabase.from('products').select('expected_units').limit(1);
-    if (probe.error || probe2.error || probe3.error || probe4.error || probe5.error) markOutdated();
+    const probe6 = await supabase.from('products').select('buy_price,calories,allergens,ask_sugar,ask_herbs').limit(1);
+    const probe7 = await supabase.from('orders').select('id').limit(1);
+    if ([probe, probe2, probe3, probe4, probe5, probe6, probe7].some((r) => r.error)) markOutdated();
     const email = (await supabase.auth.getUser()).data.user?.email?.toLowerCase();
     const me = (st.data || []).find((x) => x.email.toLowerCase() === email);
     // قبل التحديث: أي حساب يعتبر مدير (مثل ما كان)
@@ -79,10 +82,15 @@ const remoteDb = {
     const list = Array.isArray(rows) ? rows : [rows];
     if (!list.length) return;
     let rows2 = list.map(clean);
+    // هالبيانات ما ينفع تنحذف بصمت لو قاعدة البيانات قديمة
+    const needsUpdate = table === 'products' && list.some((r) => r.buy_price != null || r.calories != null || r.allergens?.length || r.ask_sugar != null || r.ask_herbs != null);
+    const blocked = () => new Error('سعر الشراء والسعرات والحساسية تحتاج تحديث قاعدة البيانات (شوف التنبيه فوق)');
+    if (schemaOutdated && needsUpdate) throw blocked();
     if (schemaOutdated && NEW_COLS[table]) rows2 = rows2.map((r) => strip(r, NEW_COLS[table]));
     let { error } = await supabase.from(table).upsert(rows2);
     if (error && NEW_COLS[table] && /column/i.test(error.message)) {
       markOutdated();
+      if (needsUpdate) throw blocked();
       ({ error } = await supabase.from(table).upsert(rows2.map((r) => strip(r, NEW_COLS[table]))));
     }
     if (error && NEW_TABLES.includes(table) && /relation|schema cache|does not exist/i.test(error.message)) {
@@ -116,6 +124,49 @@ const remoteDb = {
     if (menu.error) throw menu.error;
     return { items: menu.data, shop: shop.data || {} };
   },
+  // ───── الطاولات والطلبات ─────
+  async listTables() {
+    const { data, error } = await supabase.from('cafe_tables').select('*').order('num');
+    if (error) throw error;
+    return data;
+  },
+  async addTables(nums) {
+    const { error } = await supabase.from('cafe_tables').insert(nums.map((num) => ({ num })));
+    if (error) throw error;
+  },
+  async removeTable(id) {
+    const { error } = await supabase.from('cafe_tables').delete().eq('id', id);
+    if (error) throw error;
+  },
+  async tableInfo(token) {
+    const { data, error } = await supabase.rpc('table_info', { p_token: token });
+    if (error) throw error;
+    return data;
+  },
+  async placeOrder(token, items, note) {
+    const { data, error } = await supabase.rpc('place_order', { p_token: token, p_items: items, p_note: note });
+    if (error) throw error;
+    return data;
+  },
+  async listOrders() {
+    const since = new Date(Date.now() - 2 * 864e5).toISOString();
+    const { data, error } = await supabase.from('orders').select('*').gte('created_at', since).order('created_at');
+    if (error) throw error;
+    return data;
+  },
+  async setOrderStatus(id, status) {
+    const { error } = await supabase.from('orders').update({ status, updated_at: new Date().toISOString() }).eq('id', id);
+    if (error) throw error;
+  },
+  async payOrder(id) {
+    const { error } = await supabase.rpc('pay_order', { p_id: id });
+    if (error) throw error;
+  },
+  subscribeOrders(onChange) {
+    const ch = supabase.channel('orders-live').on('postgres_changes', { event: '*', schema: 'public', table: 'orders' }, onChange);
+    ch.subscribe();
+    return () => supabase.removeChannel(ch);
+  },
   subscribe(onChange) {
     const ch = supabase.channel('all-changes');
     for (const t of [...Object.keys(TABLE_KEY), 'settings']) ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, onChange);
@@ -139,7 +190,7 @@ function clean(row) {
 
 // ───────── تخزين محلي (وضع التجربة بدون Supabase) ─────────
 const LS = 'mans-cost-v1';
-const EMPTY = { expenses: [], sales: [], moves: [], offers: [], staff: [], promos: [], assets: [] };
+const EMPTY = { expenses: [], sales: [], moves: [], offers: [], staff: [], promos: [], assets: [], tables: [], orders: [] };
 function readLocal() {
   try {
     const raw = localStorage.getItem(LS);
@@ -194,10 +245,66 @@ const localDb = {
     const items = d.products.filter((p) => p.on_menu && !p.is_component && Number(p.sell_price) > 0).map((p) => ({
       id: p.id, name: p.name, size: p.size, category: p.category, description: p.description, serving_ml: p.serving_ml, sort: p.sort,
       kind: p.kind || 'product', name_en: p.name_en, description_en: p.description_en, image_url: p.image_url,
+      calories: p.calories, allergens: p.allergens,
+      ask_sugar: asks(p, 'ask_sugar'), ask_herbs: asks(p, 'ask_herbs'),
       shelf_price: s.vat_registered && !p.price_includes_vat ? +(p.sell_price * f).toFixed(2) : p.sell_price,
     }));
     return { items, shop: { shop_name: s.shop_name, menu_note: s.menu_note, vat_registered: s.vat_registered, menu_lang: s.menu_lang } };
   },
+  // نفس منطق دوال قاعدة البيانات، للتجربة على جهاز واحد
+  async listTables() { return [...readLocal().tables].sort((a, b) => a.num - b.num); },
+  async addTables(nums) {
+    const d = readLocal();
+    d.tables.push(...nums.map((num) => ({ id: crypto.randomUUID(), num, token: crypto.randomUUID().replaceAll('-', '') })));
+    writeLocal(d);
+  },
+  async removeTable(id) { const d = readLocal(); d.tables = d.tables.filter((t) => t.id !== id); writeLocal(d); },
+  async tableInfo(token) { return readLocal().tables.find((t) => t.token === token)?.num ?? null; },
+  async placeOrder(token, items, note) {
+    const menu = (await this.loadMenu()).items;
+    const d = readLocal();
+    const table = d.tables.find((t) => t.token === token);
+    if (!table) throw new Error('رمز الطاولة غير صالح');
+    const lines = items.map(({ id, qty, sugar, herb, note: cupNote }) => {
+      const m = menu.find((x) => x.id === id);
+      if (!m) throw new Error('فيه صنف ما عاد متوفر، حدّث الصفحة');
+      return {
+        id, name: m.name, size: m.size || '', qty, price: Number(m.shelf_price),
+        sugar: m.ask_sugar ? sugar || 'مضبوط' : '', herb: m.ask_herbs ? herb || 'بدون' : '', note: String(cupNote || '').slice(0, 100),
+      };
+    });
+    const order = {
+      id: crypto.randomUUID(), num: d.orders.reduce((a, o) => Math.max(a, o.num), 0) + 1, table_num: table.num,
+      items: lines, total: lines.reduce((a, l) => a + l.price * l.qty, 0), note: String(note || '').slice(0, 200),
+      status: 'new', paid_at: null, created_at: new Date().toISOString(),
+    };
+    d.orders.push(order);
+    writeLocal(d);
+    return { num: order.num, table_num: order.table_num, total: order.total };
+  },
+  async listOrders() {
+    const since = new Date(Date.now() - 2 * 864e5).toISOString();
+    return readLocal().orders.filter((o) => o.created_at >= since);
+  },
+  async setOrderStatus(id, status) {
+    const d = readLocal();
+    d.orders = d.orders.map((o) => (o.id === id ? { ...o, status } : o));
+    writeLocal(d);
+  },
+  async payOrder(id) {
+    const d = readLocal();
+    const o = d.orders.find((x) => x.id === id);
+    if (!o || o.paid_at || o.status === 'cancelled') return;
+    o.paid_at = new Date().toISOString();
+    const s = d.settings;
+    const day = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+    d.sales.push(...o.items.map((l) => ({
+      id: crypto.randomUUID(), sale_date: day, product_id: l.id, product_name: `${l.name} ${l.size}`.trim(), qty: l.qty,
+      unit_price: l.price, unit_net: s.vat_registered ? l.price / (1 + s.vat_rate / 100) : l.price, created_by: 'demo', created_at: o.paid_at,
+    })));
+    writeLocal(d);
+  },
+  subscribeOrders(onChange) { return this.subscribe(onChange); },
   subscribe(onChange) {
     const h = (e) => { if (e.key === LS) onChange(); };
     window.addEventListener('storage', h);

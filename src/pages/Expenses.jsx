@@ -149,7 +149,7 @@ const today = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).
 function Allocation({ oh, settings, saveSettings, calc, products }) {
   const [units, setUnits] = useState(settings.expected_units ?? '');
   const mode = settings.overhead_mode || 'unit';
-  const sample = products.filter((p) => !p.is_component && p.kind !== 'addon' && Number(p.sell_price) > 0 && (p.items || []).some((it) => it.id)).slice(0, 6).map((p) => ({ p, c: calc.product(p.id) }));
+  const sample = products.filter((p) => !p.is_component && p.kind !== 'addon' && Number(p.sell_price) > 0 && !calc.product(p.id).noRecipe).slice(0, 6).map((p) => ({ p, c: calc.product(p.id) }));
   return (
     <section className="panel grid" style={{ marginBottom: 16 }}>
       <div className="panel-head" style={{ marginBottom: 0 }}>

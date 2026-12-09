@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, Trash2, Copy, X, Layers, Sparkles, ImagePlus, Gift, PlusCircle } from 'lucide-react';
+import { Plus, Search, Trash2, Copy, X, Layers, Sparkles, ImagePlus, Gift, PlusCircle, ShoppingBag } from 'lucide-react';
 import { useStore } from '../lib/store.jsx';
-import { makeCalc, suggestPrice, fullCost } from '../lib/calc.js';
+import { makeCalc, suggestPrice, fullCost, isPiece } from '../lib/calc.js';
+import { AllergenPicker } from '../components/Nutrition.jsx';
+import { asks } from '../lib/cupOptions.js';
 import { UNITS, unitsForBase, unitsForMaterial, baseOf, BASE_NAME } from '../lib/units.js';
 import { money, num, pct, CUR } from '../lib/format.js';
 import { Field, NumInput, Switch, Sheet, Empty, MarginChip, useConfirm, navigate, Combo, Select } from '../components/ui.jsx';
@@ -14,7 +16,7 @@ const SERVING_UNITS = ['ml', 'oz', 'L', 'cup'];
 
 export const blankProduct = (s) => ({
   id: crypto.randomUUID(), name: '', size: '', category: '', description: '', serving_ml: 240, serving_unit: 'ml', waste_pct: Number(s.default_waste) || 0,
-  sell_price: '', price_includes_vat: true, on_menu: true, is_component: false, yield_qty: 1, yield_unit: 'pcs', sort: 0, items: [], kind: 'product', name_en: '', description_en: '', image_url: '',
+  sell_price: '', price_includes_vat: true, on_menu: true, is_component: false, yield_qty: 1, yield_unit: 'pcs', sort: 0, items: [], kind: 'product', name_en: '', description_en: '', image_url: '', buy_price: null, calories: null, allergens: [],
 });
 
 export default function Products() {
@@ -44,6 +46,7 @@ export default function Products() {
     ...(view === 'combo' ? { kind: 'combo', category: 'العروض', serving_ml: null } : {}),
     sort: products.length + 1,
   });
+  const openPiece = () => setEdit({ ...blankProduct(settings), buy_price: '', waste_pct: 0, serving_ml: null, sort: products.length + 1 });
   const NEW_LABEL = { sell: 'منتج جديد', mix: 'خلطة جديدة', addon: 'إضافة جديدة', combo: 'عرض جديد' };
 
   return (
@@ -53,7 +56,10 @@ export default function Products() {
           <h1>المنتجات</h1>
           <p>كل كوب وش فيه، كم يكلف، وكم يربح.</p>
         </div>
-        <button className="btn primary" onClick={openNew}><Plus /> {NEW_LABEL[view]}</button>
+        <div className="row">
+          {view === 'sell' && <button className="btn" onClick={openPiece}><ShoppingBag /> منتج بالحبة</button>}
+          <button className="btn primary" onClick={openNew}><Plus /> {NEW_LABEL[view]}</button>
+        </div>
       </div>
 
       <div className="row" style={{ marginBottom: 16 }}>
@@ -69,7 +75,7 @@ export default function Products() {
       {view === 'combo' && <div className="banner"><Gift />العرض يجمع أكثر من منتج بسعر واحد (مثل كرك + كوكيز). الموقع يقول لك كم يوفر الزبون، وهل العرض لسا رابح.</div>}
       {view === 'mix' && <div className="banner"><Layers />الخلطة شي تحضّره بكمية كبيرة (مثل خلطة كرك 2 لتر أو دلة قهوة) وتصب منه في أكثر من منتج. تكلفتها تنحسب مرة وحدة وتتوزع على كل كوب.</div>}
 
-      {!materials.length && !products.length ? (
+      {!materials.length && !products.length && !edit ? (
         <Empty title="أضف المواد أول" action={<div className="row" style={{ justifyContent: 'center' }}><button className="btn primary" onClick={() => navigate('/materials')}>روح للمواد</button><button className="btn" onClick={loadSample}>جرّب ببيانات تجريبية</button></div>}>
           المنتج يتكون من مواد، فلازم تضيف الحليب والشاي والأكواب قبل.
         </Empty>
@@ -86,7 +92,7 @@ export default function Products() {
                 const c = calc.product(p.id);
                 return (
                   <button className="item" key={p.id} onClick={() => setEdit(structuredClone(p))}>
-                    <span className="item-title">{p.name} {p.size && <span className="size-tag">{p.size}</span>} {!p.is_component && !p.on_menu && <span className="chip">مخفي من المنيو</span>}</span>
+                    <span className="item-title">{p.name} {p.size && <span className="size-tag">{p.size}</span>} {isPiece(p) && <span className="chip">بالحبة</span>} {!p.is_component && !p.on_menu && <span className="chip">مخفي من المنيو</span>}</span>
                     <span className="item-sub">
                       {p.is_component
                         ? <>تطلع <span className="num">{num(p.yield_qty)}</span> {UNITS[p.yield_unit]?.label} · تكلفتها <span className="num">{money(c.total)}</span> {CUR}</>
@@ -142,6 +148,13 @@ function ProductEditor({ initial, isNew, onClose, onSave, onDelete, onDuplicate 
   // ما نسمح بدمج منتج داخل نفسه أو داخل منتج يحتويه
   const components = products.filter((x) => x.is_component && x.id !== p.id);
   const isCombo = p.kind === 'combo' && !p.is_component;
+  const piece = isPiece(p);
+  const type = piece ? 'piece' : p.kind || 'product';
+  const pickType = (k) => setP((x) => {
+    const kind = k === 'piece' ? 'product' : k;
+    const items = k === 'piece' || k === 'combo' || x.kind === 'combo' ? [] : x.items;
+    return { ...x, kind, items, buy_price: k === 'piece' ? x.buy_price ?? '' : null, ...(k === 'piece' ? { waste_pct: 0, serving_ml: null } : {}) };
+  });
   const sellables = products.filter((x) => !x.is_component && x.kind !== 'combo' && x.id !== p.id).sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
   const [uploading, setUploading] = useState(false);
   const { uploadImage, toast } = useStore();
@@ -168,13 +181,16 @@ function ProductEditor({ initial, isNew, onClose, onSave, onDelete, onDuplicate 
   const colored = colorLines(live.lines);
   const colorOf = (it) => colored.find((c) => c.id === it.id && c.type === it.type)?.color || OTHER;
   const sug = suggestPrice(live.total, settings);
-  const valid = p.name.trim() && p.items.every((it) => it.id && Number(it.qty) > 0);
+  const valid = p.name.trim() && (piece ? Number(p.buy_price) > 0 : p.items.every((it) => it.id && Number(it.qty) > 0));
   const solids = live.lines.filter((l) => l.base !== 'ml' && l.baseQty > 0);
 
   const save = () => onSave({
     ...p, name: p.name.trim(), sell_price: Number(p.sell_price) || 0, waste_pct: Number(p.waste_pct) || 0,
     serving_ml: p.serving_ml === '' ? null : p.serving_ml, yield_qty: Number(p.yield_qty) || 1,
-    items: p.items.map((it) => ({ ...it, qty: Number(it.qty) })),
+    items: piece ? [] : p.items.map((it) => ({ ...it, qty: Number(it.qty) })),
+    buy_price: piece ? Number(p.buy_price) : null,
+    calories: p.calories === '' || p.calories == null ? null : Number(p.calories),
+    allergens: p.allergens || [],
   });
 
   return (
@@ -206,13 +222,13 @@ function ProductEditor({ initial, isNew, onClose, onSave, onDelete, onDuplicate 
         {!p.is_component && (
           <Field label="النوع" group>
             <div className="seg" role="group">
-              {[['product', 'منتج'], ['addon', 'إضافة'], ['combo', 'عرض / كومبو']].map(([k, l]) => (
-                <button key={k} type="button" aria-pressed={(p.kind || 'product') === k} onClick={() => setP((x) => ({ ...x, kind: k, items: k === 'combo' || x.kind === 'combo' ? [] : x.items }))}>{l}</button>
+              {[['product', 'بوصفة'], ['piece', 'بالحبة'], ['addon', 'إضافة'], ['combo', 'كومبو']].map(([k, l]) => (
+                <button key={k} type="button" aria-pressed={type === k} onClick={() => pickType(k)}>{l}</button>
               ))}
             </div>
           </Field>
         )}
-        {!p.is_component && (p.kind || 'product') === 'product' && (
+        {!p.is_component && type === 'product' && (
           <div className="grid g2">
             <Field label="الحجم">
               <Combo value={p.size} onChange={set('size')} options={[...SIZES, ...products.map((x) => x.size)]} placeholder="اختر أو اكتب الحجم" label="الحجم" />
@@ -228,7 +244,7 @@ function ProductEditor({ initial, isNew, onClose, onSave, onDelete, onDuplicate 
             </Field>
           </div>
         )}
-        {(p.kind || 'product') === 'product' && <Switch checked={p.is_component} onChange={(v) => setP((x) => ({ ...x, is_component: v, on_menu: v ? false : x.on_menu, yield_unit: v ? (x.yield_unit === 'pcs' ? 'L' : x.yield_unit) : 'pcs', yield_qty: v ? x.yield_qty : 1 }))}
+        {type === 'product' && <Switch checked={p.is_component} onChange={(v) => setP((x) => ({ ...x, is_component: v, on_menu: v ? false : x.on_menu, yield_unit: v ? (x.yield_unit === 'pcs' ? 'L' : x.yield_unit) : 'pcs', yield_qty: v ? x.yield_qty : 1 }))}
           label="هذي خلطة تنصب في منتجات ثانية" hint="مثل خلطة الكرك أو دلة القهوة. ما تطلع في المنيو." />}
         {p.is_component && (
           <Field label="كم تطلع الخلطة؟" hint="الكمية الجاهزة بعد التحضير. منها تنحسب تكلفة كل مل في الكوب.">
@@ -242,8 +258,8 @@ function ProductEditor({ initial, isNew, onClose, onSave, onDelete, onDuplicate 
         )}
       </div>
 
-      {/* المكونات + الكوب */}
-      <div className="panel">
+      {/* المكونات + الكوب (المنتج بالحبة ما له وصفة) */}
+      {!piece && <div className="panel">
         <div className="panel-head">
           <h3>{p.is_component ? 'وش يدخل في الخلطة' : isCombo ? 'وش في العرض' : p.kind === 'addon' ? 'وش في الإضافة' : 'وش يدخل في الكوب'}</h3>
           <span className="muted small">الكمية لكل {p.is_component ? 'خلطة' : isCombo ? 'عرض' : p.kind === 'addon' ? 'إضافة' : 'كوب'}</span>
@@ -319,18 +335,19 @@ function ProductEditor({ initial, isNew, onClose, onSave, onDelete, onDuplicate 
             </div>
           )}
         </div>
-      </div>
+      </div>}
 
       {/* التسعير */}
       {!p.is_component && (
         <div className="panel">
           <h3 style={{ marginBottom: 12 }}>السعر والربح</h3>
           <div className="grid g2">
+            {piece && <Field label="سعر الشراء للحبة" hint={settings.vat_registered ? 'شامل الضريبة' : ''}><NumInput value={p.buy_price} onChange={set('buy_price')} suffix={CUR} /></Field>}
             <Field label="سعر البيع"><NumInput value={p.sell_price} onChange={set('sell_price')} suffix={CUR} /></Field>
             {settings.vat_registered && <div style={{ alignSelf: 'center' }}><Switch checked={p.price_includes_vat} onChange={set('price_includes_vat')} label="السعر شامل الضريبة" hint={`الزبون يدفع ${money(live.shelf)} ${CUR}`} /></div>}
           </div>
           <div className="price-box">
-            <div><span>تكلفة المواد</span><b className="num">{money(live.total)}</b></div>
+            <div><span>{piece ? 'تكلفة الحبة' : 'تكلفة المواد'}</span><b className="num">{money(live.total)}</b></div>
             <div className={live.status}><span>الربح{settings.vat_registered ? ' (بعد الضريبة)' : ''}</span><b className="num">{money(live.profit)}</b></div>
             <div className={live.status}><span>هامش الربح</span><b className="num">{pct(live.margin)}</b></div>
           </div>
@@ -362,6 +379,14 @@ function ProductEditor({ initial, isNew, onClose, onSave, onDelete, onDuplicate 
           <div style={{ marginTop: 14 }}>
             <Switch checked={p.on_menu} onChange={set('on_menu')} label="يظهر في منيو الزباين" />
           </div>
+          {p.on_menu && (
+            <div className="grid" style={{ marginTop: 12 }}>
+              <Field label="السعرات الحرارية (اختياري)"><NumInput value={p.calories ?? ''} onChange={set('calories')} suffix="سعرة" /></Field>
+              <Field label="مسببات الحساسية" group><AllergenPicker value={p.allergens || []} onChange={set('allergens')} /></Field>
+              <Switch checked={asks(p, 'ask_sugar')} onChange={set('ask_sugar')} label="الزبون يختار السكر" hint="بدون، خفيف، مضبوط، زيادة" />
+              <Switch checked={asks(p, 'ask_herbs')} onChange={set('ask_herbs')} label="الزبون يختار حبق أو نعناع" hint="بدون، حبق، نعناع، مخلوط" />
+            </div>
+          )}
           {p.on_menu && (
             <div className="grid" style={{ marginTop: 12 }}>
               <div className="grid g2">
@@ -423,6 +448,7 @@ function DuplicateDialog({ p, onClose, onDone }) {
               ...structuredClone(p), id: crypto.randomUUID(), size, sort: (p.sort ?? 0) + 0.5,
               serving_ml: p.serving_ml ? Math.round(p.serving_ml * factor) : p.serving_ml,
               sell_price: p.sell_price ? Math.ceil(p.sell_price * factor * 2) / 2 : p.sell_price,
+              calories: p.calories ? Math.round(p.calories * factor) : p.calories,
               items: p.items.map((it) => (baseOf(it.unit) === 'pcs' ? { ...it } : { ...it, qty: +(Number(it.qty) * factor).toFixed(2) })),
             })}>سوّ النسخة</button>
           </div>

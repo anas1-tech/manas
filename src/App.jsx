@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { LayoutDashboard, CupSoda, Package, Calculator as CalcIcon, Settings as Gear, Tv, Info, Copy, Receipt, Boxes, Wallet, LayoutGrid, QrCode, LogOut, BookOpen, ShieldCheck, Tag, Wrench } from 'lucide-react';
+import { LayoutDashboard, CupSoda, Package, Calculator as CalcIcon, Settings as Gear, Tv, Info, Copy, Receipt, Boxes, Wallet, LayoutGrid, QrCode, LogOut, BookOpen, ShieldCheck, Tag, Wrench, ChefHat, Armchair } from 'lucide-react';
 import SQL3 from '../supabase/updates/003_features.sql?raw';
 import SQL4 from '../supabase/updates/004_overhead.sql?raw';
 import SQL5 from '../supabase/updates/005_discounts.sql?raw';
 import SQL6 from '../supabase/updates/006_pricing.sql?raw';
 import SQL7 from '../supabase/updates/007_assets.sql?raw';
-const UPDATE_SQL = `${SQL3}\n${SQL4}\n${SQL5}\n${SQL6}\n${SQL7}`;
+import SQL8 from '../supabase/updates/008_orders.sql?raw';
+const UPDATE_SQL = `${SQL3}\n${SQL4}\n${SQL5}\n${SQL6}\n${SQL7}\n${SQL8}`;
 import { StoreProvider, useStore, useAuth } from './lib/store.jsx';
 import { isRemote, schemaOutdated, supabase } from './lib/db.js';
 import { Link, Toasts, usePath } from './components/ui.jsx';
@@ -27,11 +28,16 @@ import MenuAdmin from './pages/MenuAdmin.jsx';
 import Pricing from './pages/Pricing.jsx';
 import Offers from './pages/Offers.jsx';
 import Assets from './pages/Assets.jsx';
+import OrderMenu from './pages/OrderMenu.jsx';
+import Kitchen from './pages/Kitchen.jsx';
+import Tables from './pages/Tables.jsx';
 
 // [المسار، الاسم، الأيقونة، الصفحة، للموظف؟، في شريط الجوال؟]
 const NAV = [
   ['/', 'الرئيسية', LayoutDashboard, Dashboard, false, true],
   ['/sales', 'المبيعات', Receipt, Sales, true, true],
+  ['/kitchen', 'المطبخ والكاشير', ChefHat, Kitchen, true, false],
+  ['/tables', 'الطاولات والباركود', Armchair, Tables, false, false],
   ['/menu-admin', 'المنيو', BookOpen, MenuAdmin, false, true],
   ['/products', 'المنتجات', CupSoda, Products, false, true],
   ['/materials', 'المواد', Package, Materials, false, false],
@@ -49,7 +55,11 @@ export default function App() {
   const path = usePath();
   useTheme();
   const session = useAuth();
-  if (path === '/menu') return <Menu />;
+  if (path === '/menu') {
+    // باركود الطاولة يفتح المنيو مع الطلب
+    const table = new URLSearchParams(location.search).get('t');
+    return table ? <OrderMenu token={table} /> : <Menu />;
+  }
   if (session === undefined) return <div className="login" aria-busy="true" />;
   if (!session) return <Login />;
   return (
@@ -87,7 +97,7 @@ function Shell({ path }) {
         {outdated && isAdmin && (
           <div className="banner no-print">
             <Info />
-            <span style={{ flex: 1 }}>قاعدة البيانات تحتاج تحديث عشان تشتغل <b>المبيعات والمخزون والمصاريف والموردين والموظفين والصور والتسعير والعروض</b>. انسخ الكود والصقه في Supabase ← SQL Editor ← Run، وبعدها حدّث الصفحة.</span>
+            <span style={{ flex: 1 }}>قاعدة البيانات تحتاج تحديث عشان تشتغل <b>المبيعات والمخزون والمصاريف والموردين والموظفين والصور والتسعير والعروض والطاولات والطلبات</b>. انسخ الكود والصقه في Supabase ← SQL Editor ← Run، وبعدها حدّث الصفحة.</span>
             <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(UPDATE_SQL); toast('انسخ كود التحديث'); }}><Copy size={16} /> انسخ الكود</button>
           </div>
         )}

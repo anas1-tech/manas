@@ -508,3 +508,64 @@ select option, select optgroup { background: var(--surface); color: var(--ink); 
 .item-row { display: grid; grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) auto; gap: 8px; align-items: end; }
 .item-row.b { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; }
 @media (max-width: 700px) { .item-row, .item-row.b { grid-template-columns: 1fr 1fr; } }
+
+/* ───────── السعرات ومسببات الحساسية ───────── */
+.allergen { display: flex; align-items: baseline; gap: .3em; font-size: 12.5px; color: var(--warn); font-weight: 500; line-height: 1.5; }
+.allergen svg { width: 1em; height: 1em; flex: none; translate: 0 .1em; }
+.menu-page .allergen { font-size: .6em; color: var(--m-accent); }
+.menu-cal { display: block; font-size: .5em; font-weight: 400; color: var(--m-ink-2); line-height: 1.2; }
+.nutrition-note { font-size: 13px; color: var(--ink-3); margin: 18px 0 0; }
+.menu-page .nutrition-note { font-size: .65em; color: var(--m-ink-2); }
+
+/* ───────── طلب الزبون من الطاولة ───────── */
+.order-page { max-width: 560px; margin: 0 auto; padding: 16px 16px 32px; min-height: 100dvh; display: flex; flex-direction: column; }
+.order-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.order-head h1 { line-height: 0; }
+.order-head .wordmark { height: 52px; width: auto; }
+.table-badge { background: var(--brand); color: var(--brand-ink); border-radius: 12px; padding: 6px 14px; font-weight: 500; }
+.table-badge b { font-size: 22px; margin-inline-start: 4px; }
+.order-cat > h2 { font-family: var(--f-display); color: var(--brand); margin: 12px 0 8px; }
+.order-item { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 14px; margin-bottom: 10px; }
+.order-item-head { display: flex; gap: 12px; margin-bottom: 4px; }
+.order-item-head img { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; flex: none; }
+.order-item-head p { margin: 0; }
+.order-size { display: grid; grid-template-columns: 1fr auto 112px; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px dashed var(--line); }
+.order-size > .btn, .order-size > .counter { justify-self: end; }
+.order-size-name small { display: block; color: var(--ink-3); font-size: 12px; }
+.cart-bar { position: sticky; bottom: 8px; margin-top: auto; background: var(--surface); border: 1.5px solid var(--brand); border-radius: 18px; padding: 12px 14px; display: grid; gap: 8px; box-shadow: var(--shadow); text-align: center; }
+.cart-bar ul { list-style: none; margin: 0; padding: 0; max-height: 22dvh; overflow-y: auto; text-align: start; }
+.cart-bar li { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.order-done { text-align: center; display: grid; gap: 12px; justify-items: center; padding: 32px 0; }
+.order-done > svg { width: 64px; height: 64px; color: var(--good); }
+.order-done p { margin: 0; }
+.pay-note { display: flex; gap: 14px; align-items: center; background: var(--saffron-soft); border-radius: 16px; padding: 16px 24px; font-size: 18px; font-weight: 600; }
+.pay-note svg { width: 32px; height: 32px; color: var(--saffron); }
+.pay-note b { display: block; font-size: 26px; }
+
+/* ───────── المطبخ والكاشير ───────── */
+.tickets { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; align-items: start; }
+.ticket { background: var(--surface); border: 1px solid var(--line); border-top: 6px solid var(--brand); border-radius: 14px; padding: 12px 14px; display: grid; gap: 10px; }
+.ticket.late { border-top-color: var(--bad); }
+.ticket header { display: flex; justify-content: space-between; gap: 10px; }
+.ticket-table { line-height: 1.1; }
+.ticket-table span { display: block; font-size: 13px; color: var(--ink-3); }
+.ticket-table b { font-size: 48px; font-weight: 700; }
+.ticket-meta { display: grid; justify-items: end; align-content: start; gap: 2px; font-size: 13px; color: var(--ink-3); }
+.ticket ul { list-style: none; margin: 0; padding: 0; font-size: 18px; }
+.ticket li { display: flex; gap: 10px; padding: 6px 0; border-top: 1px dashed var(--line); }
+.ticket-note { margin: 0; background: var(--saffron-soft); border-radius: 10px; padding: 8px 10px; overflow-wrap: anywhere; }
+.ticket footer { display: flex; gap: 8px; }
+.ticket footer .primary { flex: 1; }
+
+/* باركود الطاولات */
+.qr-table { font-size: 20px; font-weight: 600; }
+.qr-table b { font-size: 30px; }
+@media (max-width: 600px) { .qr-sheet.tables .qr-card:nth-child(n+2) { display: grid; } }
+
+/* خيارات الكوب */
+.cup-opts { display: block; font-size: 13px; color: var(--saffron); font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; }
+.cart-bar li { align-items: center; }
+.cart-bar li > span:first-child { flex: 1; min-width: 0; }
+.cart-bar li .btn { width: 32px; min-height: 32px; flex: none; }
+.order-page .seg { display: flex; }
+.order-page .seg button { flex: 1; min-height: 40px; padding: 6px 4px; }

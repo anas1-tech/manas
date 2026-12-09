@@ -5,6 +5,7 @@ import { navigate } from '../components/ui.jsx';
 import Wordmark from '../components/Wordmark.jsx';
 import { BRAND_EN } from '../lib/brand.js';
 import { money } from '../lib/format.js';
+import { AllergenWarning, NutritionNote } from '../components/Nutrition.jsx';
 
 /** شاشة المنيو للزباين — تفتح بدون تسجيل دخول وتتحدث كل دقيقة */
 export default function Menu() {
@@ -42,11 +43,13 @@ export default function Menu() {
     const c = it.category || 'المشروبات';
     if (!cats.has(c)) cats.set(c, new Map());
     const byName = cats.get(c);
-    if (!byName.has(it.name)) byName.set(it.name, { name: it.name, description: it.description, name_en: it.name_en, description_en: it.description_en, image: it.image_url, sizes: new Map() });
+    if (!byName.has(it.name)) byName.set(it.name, { name: it.name, description: it.description, name_en: it.name_en, description_en: it.description_en, image: it.image_url, sizes: new Map(), cals: new Map(), allergens: new Set() });
     const row = byName.get(it.name);
     if (!row.image && it.image_url) row.image = it.image_url;
     if (!row.name_en && it.name_en) row.name_en = it.name_en;
     row.sizes.set(it.size || '', it.shelf_price);
+    row.cals.set(it.size || '', it.calories);
+    for (const a of it.allergens || []) row.allergens.add(a);
     if (!sizeRank.has(it.size || '')) sizeRank.set(it.size || '', sizeRank.size);
     if (!row.description && it.description) row.description = it.description;
   }
@@ -92,13 +95,14 @@ export default function Menu() {
                           <span className="menu-name-text">
                             <span>{title(r)}{only && !inCols && only[0] && <em className="menu-size">{only[0]}</em>}</span>
                             {sub(r) && <small dir={L === 'both' ? 'ltr' : undefined}>{sub(r)}</small>}
+                            <AllergenWarning keys={[...r.allergens]} lang={L} />
                           </span>
                         </span>
                         {only && !inCols ? (
-                          <>{n > 1 && <span style={{ gridColumn: `span ${n - 1}` }} />}<span className="menu-price">{fmt(only[1])}</span></>
+                          <>{n > 1 && <span style={{ gridColumn: `span ${n - 1}` }} />}<Price value={only[1]} cal={r.cals.get(only[0])} lang={L} /></>
                         ) : cols.length ? cols.map((s) => (
-                          <span key={s} className={`menu-price${r.sizes.get(s) == null ? ' none' : ''}`}>{r.sizes.get(s) == null ? '–' : fmt(r.sizes.get(s))}</span>
-                        )) : <span className="menu-price">{fmt([...r.sizes.values()][0])}</span>}
+                          <Price key={s} value={r.sizes.get(s)} cal={r.cals.get(s)} lang={L} />
+                        )) : <Price value={[...r.sizes.values()][0]} cal={[...r.cals.values()][0]} lang={L} />}
                       </div>
                     );
                   })}
@@ -108,11 +112,22 @@ export default function Menu() {
           })}
         </div>
       )}
+      <NutritionNote items={data.items} lang={L} />
       <footer className="menu-foot">
         <span>{data.shop.menu_note}</span>
         <span>{L === 'en' ? `Prices in SAR${data.shop.vat_registered ? ', VAT included' : ''}` : `الأسعار بالريال${data.shop.vat_registered ? ' وشاملة الضريبة' : ''}`}</span>
       </footer>
     </div>
+  );
+}
+
+function Price({ value, cal, lang }) {
+  if (value == null) return <span className="menu-price none">–</span>;
+  return (
+    <span className="menu-price">
+      {fmt(value)}
+      {cal != null && <small className="menu-cal" dir={lang === 'en' ? 'ltr' : 'rtl'}>{Number(cal)} {lang === 'en' ? 'cal' : 'سعرة'}</small>}
+    </span>
   );
 }
 
