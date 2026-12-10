@@ -137,8 +137,9 @@ begin
   end if;
   -- رقم الطلب: يكمل من آخر رقم اليوم (بتوقيت الرياض) أو يبدأ من الرقم اللي حدده المدير
   perform pg_advisory_xact_lock(8008);
+  -- الطلب الملغي ما يُحسب: لو انلغى آخر طلب يرجع رقمه للطلب الجاي
   select greatest(st.order_start, coalesce(max(ticket) + 1, st.order_start)) into v_ticket from public.orders
-  where (created_at at time zone 'Asia/Riyadh')::date = (now() at time zone 'Asia/Riyadh')::date;
+  where (created_at at time zone 'Asia/Riyadh')::date = (now() at time zone 'Asia/Riyadh')::date and status <> 'cancelled';
   insert into public.orders (table_num, items, total, note, ticket)
   values (p_table_num, v_items, v_total, left(coalesce(p_note, ''), 200), v_ticket)
   returning * into o;

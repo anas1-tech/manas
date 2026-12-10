@@ -15,6 +15,7 @@ export default function QR() {
   const [url, setUrl] = useState('');
   const [svg, setSvg] = useState('');
   const [problem, setProblem] = useState('');
+  const [failed, setFailed] = useState('');
   useEffect(() => {
     db.counterTable().then(async (t) => {
       setUrl(`${location.origin}${href('/menu')}?t=${t.token}`);
@@ -24,13 +25,19 @@ export default function QR() {
         if (num == null) setProblem('قاعدة البيانات ما تعرف هذا الرمز، فالزبون يشوف المنيو بدون طلب.');
         else if (menu.items.length && !('ask_sugar' in menu.items[0])) setProblem('قاعدة البيانات ما انحدّثت لآخر نسخة، فخيارات السكر والحبق والنعناع ما تظهر للزبون.');
       } catch (e) { setProblem(`ما قدرنا نفحص الطلب: ${e.message}`); }
-    }).catch((e) => toast(`ما قدرنا نجهز الباركود: ${e.message}`, 'err'));
+    }).catch((e) => { setFailed(e.message || 'خطأ غير معروف'); toast(`ما قدرنا نجهز الباركود: ${e.message}`, 'err'); });
   }, []);
   useEffect(() => { if (url) QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: COLORS }).then(setSvg); }, [url]);
   const download = async () => {
     const data = await QRCode.toDataURL(url, { width: 1200, margin: 2, color: COLORS });
     Object.assign(document.createElement('a'), { href: data, download: 'طلب-من-الكاشير-QR.png' }).click();
   };
+  if (failed) return (
+    <div role="alert" style={{ padding: 16, border: '1px solid #c9a227', borderRadius: 8, background: '#fff8e1', color: '#4a3b00' }}>
+      <b>ما قدرنا نجهز الباركود: </b>{failed}
+      <div className="small">غالبًا قاعدة البيانات تحتاج تحديث: شغّل <span dir="ltr">supabase/updates/008_orders.sql</span> في Supabase ← SQL Editor (زر «انسخ الكود» في الإعدادات)، وتأكد أنك داخل بحساب مدير، ثم حدّث الصفحة.</div>
+    </div>
+  );
   if (!url) return <p className="muted">جاري التحضير…</p>;
   return (
     <>

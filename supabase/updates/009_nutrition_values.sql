@@ -1,10 +1,11 @@
 -- تحديث 9: تعبئة السعرات ومسببات الحساسية لكل المنتجات (قيم تقديرية، راجعها وعدّلها من صفحة المنتجات)
--- يشتغل بعد 008_nutrition.sql. ما يلمس إلا المنتجات اللي سعراتها ومسبباتها لسا ما انحددت،
--- فلو شغّلته مرة ثانية ما يمسح أي تعديل سويته بنفسك.
+-- ما يلمس إلا المنتجات اللي سعراتها فاضية. مسببات الحساسية اللي كتبتها بنفسك (مثل الحليب في كرك) تنحفظ،
+-- ولو كانت فاضية أو [] تتعبّى. فلو شغّلته مرة ثانية ما يمسح أي تعديل سويته بنفسك.
 -- خلطة مأنس وباشن جولد: زنجبيل وليمون وأناناس وتانج (بدون حليب).
 -- الأحجام: السعرات للحصة الوحدة. '*' يعني كل أحجام المنتج.
 update public.products p
-set calories = v.cal, allergens = v.alg::jsonb
+set calories = v.cal,
+    allergens = case when p.allergens is null or p.allergens = '[]'::jsonb then v.alg::jsonb else p.allergens end
 from (values
     ('شاهي أحمر', 'ورق صغير', 35, '[]'),
     ('شاهي أحمر', 'ورق كبير', 70, '[]'),
@@ -90,8 +91,7 @@ from (values
 where p.name = v.name
   and (v.size = '*' or coalesce(p.size, '') = v.size)
   and not p.is_component
-  and p.calories is null
-  and p.allergens is null;
+  and p.calories is null;
 
 -- السطر أسفل المنيو: نستبدل سطر إعادة التعبئة القديم (ما نلمسه لو كنت غيّرته بنفسك)
 update public.settings

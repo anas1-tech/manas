@@ -478,8 +478,9 @@ begin
   end if;
   -- رقم الطلب: يكمل من آخر رقم اليوم (بتوقيت الرياض) أو يبدأ من الرقم اللي حدده المدير
   perform pg_advisory_xact_lock(8008);
+  -- الطلب الملغي ما يُحسب: لو انلغى آخر طلب يرجع رقمه للطلب الجاي
   select greatest(st.order_start, coalesce(max(ticket) + 1, st.order_start)) into v_ticket from public.orders
-  where (created_at at time zone 'Asia/Riyadh')::date = (now() at time zone 'Asia/Riyadh')::date;
+  where (created_at at time zone 'Asia/Riyadh')::date = (now() at time zone 'Asia/Riyadh')::date and status <> 'cancelled';
   insert into public.orders (table_num, items, total, note, ticket)
   values (p_table_num, v_items, v_total, left(coalesce(p_note, ''), 200), v_ticket)
   returning * into o;
@@ -562,3 +563,19 @@ drop policy if exists "sales_insert" on public.sales;
 create policy "sales_insert" on public.sales for insert to authenticated with check (public.staff_role() in ('admin', 'staff', 'cashier'));
 
 notify pgrst, 'reload schema';
+
+
+-- تحديث 10: خيارات الكوب (السكر والحبق/النعناع) حسب المنتج، مو لكل المنتجات
+-- السكر: الشاهي وقهوة تركي بس (القهوة السعودية وقهوة اليوم والكركديه وآيس تي وباشن جولد بدون سكر). الحبق/النعناع: الشاهي الأحمر والأخضر بس.
+-- ما يلمس إلا المنتجات اللي ما حدّدت لها الخيار بنفسك من صفحة المنتجات (الخانة فاضية).
+-- آمن لو انشغّل أكثر من مرة. عدّل الأسماء تحت لو عندك أصناف ثانية.
+update public.products
+set ask_sugar = name in (
+      'شاهي أحمر', 'شاهي عراقي', 'شاهي أخضر', 'نعناع طائفي', 'شاهي كرك', 'شاهي أحمر مدخن', 'شاهي مغربي', 'خلطة مأنس',
+      'قهوة تركي'),
+    ask_herbs = name in ('شاهي أحمر', 'شاهي عراقي', 'شاهي أخضر', 'شاهي أحمر مدخن', 'شاهي مغربي')
+where ask_sugar is null and ask_herbs is null;
+
+-- لازم يطلع صف لكل صنف وقيمة السكر/الحبق له
+select name, bool_or(ask_sugar) as sugar, bool_or(ask_herbs) as herbs
+from public.products where on_menu and not is_component group by name order by name;

@@ -3,6 +3,9 @@ import { DEFAULT_SETTINGS } from './calc.js';
 import { seedData } from './seed.js';
 import { asks } from './cupOptions.js';
 
+/** الصنف الموقوف (غير متوفر أو يُباع مع تعديل) ما نعرض سعراته ولا مسببات حساسيته */
+export const hideNutritionIfStopped = (it) => ((it.stock_status || 'ok') === 'ok' ? it : { ...it, calories: null, allergens: [] });
+
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
 
@@ -122,7 +125,7 @@ const remoteDb = {
       supabase.from('public_shop').select('*').maybeSingle(),
     ]);
     if (menu.error) throw menu.error;
-    return { items: menu.data, shop: shop.data || {} };
+    return { items: menu.data.map(hideNutritionIfStopped), shop: shop.data || {} };
   },
   // ───── الطاولات والطلبات ─────
   async listTables() {
@@ -262,7 +265,7 @@ const localDb = {
       ask_sugar: asks(p, 'ask_sugar'), ask_herbs: asks(p, 'ask_herbs'),
       shelf_price: s.vat_registered && !p.price_includes_vat ? +(p.sell_price * f).toFixed(2) : p.sell_price,
     }));
-    return { items, shop: { shop_name: s.shop_name, menu_note: s.menu_note, vat_registered: s.vat_registered, menu_lang: s.menu_lang, order_enabled: s.order_enabled !== false, order_min: Number(s.order_min) || 0, order_min_label: s.order_min_label || 'جلسة مباراة' } };
+    return { items: items.map(hideNutritionIfStopped), shop: { shop_name: s.shop_name, menu_note: s.menu_note, vat_registered: s.vat_registered, menu_lang: s.menu_lang, order_enabled: s.order_enabled !== false, order_min: Number(s.order_min) || 0, order_min_label: s.order_min_label || 'جلسة مباراة' } };
   },
   // نفس منطق دوال قاعدة البيانات، للتجربة على جهاز واحد
   async listTables() { return [...readLocal().tables].sort((a, b) => a.num - b.num); },
@@ -306,7 +309,7 @@ const localDb = {
     if (fill && sum < min) lines.push({ id: 'min-fill', name: d.settings.order_min_label || 'جلسة مباراة', size: '', qty: 1, price: +(min - sum).toFixed(2), sugar: '', herb: '', note: '', stock: '' });
     const day = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
     const today = day(new Date().toISOString());
-    const last = d.orders.filter((o) => day(o.created_at) === today).reduce((a, o) => Math.max(a, o.ticket ?? o.num), 0);
+    const last = d.orders.filter((o) => day(o.created_at) === today && o.status !== 'cancelled').reduce((a, o) => Math.max(a, o.ticket ?? o.num), 0);
     const start = Math.max(1, Math.floor(Number(d.settings.order_start) || 1));
     const ticket = last ? Math.max(start, last + 1) : start;
     const order = {
