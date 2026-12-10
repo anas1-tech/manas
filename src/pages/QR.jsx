@@ -14,8 +14,17 @@ export default function QR() {
   const { settings, toast } = useStore();
   const [url, setUrl] = useState('');
   const [svg, setSvg] = useState('');
+  const [problem, setProblem] = useState('');
   useEffect(() => {
-    db.counterTable().then((t) => setUrl(`${location.origin}${href('/menu')}?t=${t.token}`)).catch((e) => toast(`ما قدرنا نجهز الباركود: ${e.message}`, 'err'));
+    db.counterTable().then(async (t) => {
+      setUrl(`${location.origin}${href('/menu')}?t=${t.token}`);
+      // فحص: هل قاعدة البيانات محدّثة؟ (بدونه الطلب يطلع «للعرض فقط» وخيارات السكر ما تظهر)
+      try {
+        const [num, menu] = await Promise.all([db.tableInfo(t.token), db.loadMenu()]);
+        if (num == null) setProblem('قاعدة البيانات ما تعرف هذا الرمز، فالزبون يشوف المنيو بدون طلب.');
+        else if (menu.items.length && !('ask_sugar' in menu.items[0])) setProblem('قاعدة البيانات ما انحدّثت لآخر نسخة، فخيارات السكر والحبق والنعناع ما تظهر للزبون.');
+      } catch (e) { setProblem(`ما قدرنا نفحص الطلب: ${e.message}`); }
+    }).catch((e) => toast(`ما قدرنا نجهز الباركود: ${e.message}`, 'err'));
   }, []);
   useEffect(() => { if (url) QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: COLORS }).then(setSvg); }, [url]);
   const download = async () => {
@@ -33,6 +42,12 @@ export default function QR() {
           <button className="btn primary" onClick={() => window.print()}><Printer /> اطبع البطاقة</button>
         </div>
       </div>
+      {problem && (
+        <div className="notice warn no-print" role="alert" style={{ margin: '0 0 12px', padding: 12, border: '1px solid #c9a227', borderRadius: 8, background: '#fff8e1', color: '#4a3b00' }}>
+          <b>الطلب بالباركود ما راح يشتغل صح: </b>{problem}
+          <div className="small">الحل: افتح Supabase ← SQL Editor، وشغّل ملف <span dir="ltr">supabase/updates/008_orders.sql</span> (زر «انسخ الكود» في الإعدادات)، ثم حدّث هذي الصفحة. وأي باركود انطبع قبل اليوم من المنيو القديم يحتاج يتطبع من جديد من هنا.</div>
+        </div>
+      )}
       <div className="qr-sheet">
         {[0, 1, 2, 3].map((i) => (
           <div className="qr-card" key={i}>
