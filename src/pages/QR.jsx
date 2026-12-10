@@ -1,45 +1,46 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Printer, Download, ArrowRight } from 'lucide-react';
+import { db } from '../lib/db.js';
 import { useStore } from '../lib/store.jsx';
-import { href, navigate, Seg } from '../components/ui.jsx';
+import { href, navigate } from '../components/ui.jsx';
 import Wordmark from '../components/Wordmark.jsx';
 import { BRAND_EN } from '../lib/brand.js';
 
-/** بطاقة QR للمنيو: تنطبع وتنحط على الطاولات أو الواجهة */
+const COLORS = { dark: '#1c2620', light: '#ffffff' };
+
+/** «طلب من الكاشير»: باركود واحد بدون طاولة. الزبون يصوّره ويطلب، والطلب يوصل المطبخ، والدفع عند الكاشير */
 export default function QR() {
-  const { settings } = useStore();
-  const [lang, setLang] = useState('');
-  const url = location.origin + href('/menu') + (lang ? `?lang=${lang}` : '');
+  const { settings, toast } = useStore();
+  const [url, setUrl] = useState('');
   const [svg, setSvg] = useState('');
   useEffect(() => {
-    QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: { dark: '#1c2620', light: '#ffffff' } }).then(setSvg);
-  }, [url]);
+    db.counterTable().then((t) => setUrl(`${location.origin}${href('/menu')}?t=${t.token}`)).catch((e) => toast(`ما قدرنا نجهز الباركود: ${e.message}`, 'err'));
+  }, []);
+  useEffect(() => { if (url) QRCode.toString(url, { type: 'svg', margin: 0, errorCorrectionLevel: 'M', color: COLORS }).then(setSvg); }, [url]);
   const download = async () => {
-    const data = await QRCode.toDataURL(url, { width: 1200, margin: 2, color: { dark: '#1c2620', light: '#ffffff' } });
-    Object.assign(document.createElement('a'), { href: data, download: 'منيو-QR.png' }).click();
+    const data = await QRCode.toDataURL(url, { width: 1200, margin: 2, color: COLORS });
+    Object.assign(document.createElement('a'), { href: data, download: 'طلب-من-الكاشير-QR.png' }).click();
   };
+  if (!url) return <p className="muted">جاري التحضير…</p>;
   return (
     <>
       <div className="page-head no-print">
-        <div><h1>رمز QR للمنيو</h1><p>الزبون يصوّره بالجوال ويفتح المنيو بأسعاره المحدثة.</p></div>
+        <div><h1>طلب من الكاشير</h1><p>الزبون يصوّر الرمز ويطلب من جواله، والطلب يوصل المطبخ والدفع عند الكاشير. للطلب برقم الطاولة استخدم «الطاولات والباركود».</p></div>
         <div className="row">
           <button className="btn" onClick={() => navigate('/settings')}><ArrowRight /> رجوع</button>
           <button className="btn" onClick={download}><Download /> تنزيل صورة</button>
           <button className="btn primary" onClick={() => window.print()}><Printer /> اطبع البطاقة</button>
         </div>
       </div>
-      <div className="row no-print" style={{ marginBottom: 16 }}>
-        <span className="muted small">لغة المنيو:</span>
-        <Seg value={lang} onChange={setLang} label="اللغة" options={[['', 'عربي'], ['both', 'عربي + EN'], ['en', 'English']]} />
-      </div>
       <div className="qr-sheet">
         {[0, 1, 2, 3].map((i) => (
           <div className="qr-card" key={i}>
             <Wordmark className="qr-logo" title={settings.shop_name} />
             <div className="qr-code" dangerouslySetInnerHTML={{ __html: svg }} />
-            <div style={{ fontWeight: 600, fontSize: 18 }}>صوّر الرمز وشوف المنيو</div>
-            <div className="muted small" dir="ltr">{BRAND_EN} · Scan for the menu</div>
+            <div style={{ fontWeight: 600, fontSize: 18 }}>صوّر الرمز واطلب</div>
+            <div className="muted small">الدفع على الكاشير</div>
+            <div className="muted small" dir="ltr">{BRAND_EN} · Scan to order</div>
           </div>
         ))}
       </div>

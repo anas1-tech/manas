@@ -31,7 +31,7 @@ export default function OrderMenu({ token }) {
     .then(([m, t]) => { setData(m); setTable(t); })
     .catch(() => setErr('ما قدرنا نحمّل المنيو. تأكد من الإنترنت وحدّث الصفحة.'));
   useEffect(() => {
-    document.title = token ? 'اطلب من طاولتك' : 'المنيو';
+    document.title = token ? 'اطلب' : 'المنيو';
     load();
     const t = setInterval(load, 60_000); // عشان «نفد» يتحدث
     return () => clearInterval(t);
@@ -54,7 +54,10 @@ export default function OrderMenu({ token }) {
 
   if (!data) return <div className="order-page" aria-busy={!err}>{err && <p role="alert">{err}</p>}</div>;
 
-  const canOrder = table != null;
+  const paused = data.shop.order_enabled === false;
+  const min = Number(data.shop.order_min) || 0;
+  const label = data.shop.order_min_label || 'جلسة مباراة';
+  const canOrder = table != null && !paused;
   const byId = new Map(data.items.map((i) => [i.id, i]));
   const lines = cart.filter((l) => byId.has(l.id) && byId.get(l.id).stock_status !== 'out').map((l) => ({ ...l, it: byId.get(l.id) }));
   const total = lines.reduce((a, l) => a + Number(l.it.shelf_price) * l.qty, 0);
@@ -109,7 +112,7 @@ export default function OrderMenu({ token }) {
       <div className="order-top">
         <header className="order-head">
           <h1><Wordmark title={data.shop.shop_name || 'مأنس'} /></h1>
-          {canOrder && <span className="table-badge">طاولة <b className="num">{table}</b></span>}
+          {canOrder && <span className="table-badge">{table === 0 ? <b>اطلب من الكاشير</b> : <>طاولة <b className="num">{table}</b></>}</span>}
         </header>
         {!done && cats.size > 1 && (
           <nav className="cat-tabs" ref={tabs} aria-label="أقسام المنيو">
@@ -122,13 +125,16 @@ export default function OrderMenu({ token }) {
         <section className="order-done" role="status">
           <CircleCheck aria-hidden="true" />
           <h2>وصل طلبك للمطبخ</h2>
-          <p>طلب رقم <b className="num">{done.num}</b> · طاولة <b className="num">{done.table_num}</b></p>
+          <p className="order-no"><span>رقم طلبك</span><b className="num">{done.num}</b></p>
+          <p>{done.table_num !== 0 && <>طاولة <b className="num">{done.table_num}</b></>}</p>
           <div className="pay-note"><Banknote aria-hidden="true" /><span>الدفع على الكاشير<b><span className="num">{money(Number(done.total))}</span> {CUR}</b></span></div>
           <button className="btn" onClick={() => { sessionStorage.removeItem(saved); setDone(null); }}>اطلب شي ثاني</button>
         </section>
       ) : (
         <>
-          {token && !canOrder && <p className="banner" role="alert">رمز الطاولة غير صالح. تقدر تشوف المنيو وتطلب من الكاشير.</p>}
+          {paused && <p className="banner" role="status">الطلب من الجوال متوقف حالياً. تقدر تشوف المنيو وتطلب من الكاشير.</p>}
+          {token && !paused && table == null && <p className="banner" role="alert">رمز الطاولة غير صالح. تقدر تشوف المنيو وتطلب من الكاشير.</p>}
+          {canOrder && min > 0 && <p className="min-note" role="note">الحد الأدنى للطلب (<b className="num">{price(min)}</b> {CUR}). في حال عدم الوصول للحد سيتم إضافة {label} لتكملة السعر.</p>}
           {[...cats].map(([cat, names], ci) => (
             <section key={cat} id={`cat-${ci}`} data-cat={cat} className="order-cat">
               <h2>{cat}</h2>
@@ -154,7 +160,7 @@ export default function OrderMenu({ token }) {
                           <>
                             <span className="pill-size">{s.size || 'السعر'}</span>
                             <b className="num">{price(s.shelf_price)}</b>
-                            {out ? <span className="pill-out">نفد</span> : s.calories != null && <span className="pill-cal"><span className="num">{Number(s.calories)}</span> سعرة</span>}
+                            {out ? <span className="pill-out">غير متوفر</span> : s.calories != null && <span className="pill-cal"><span className="num">{Number(s.calories)}</span> سعرة</span>}
                             {qtyOf(s.id) > 0 && <span className="pill-badge num">{qtyOf(s.id)}</span>}
                           </>
                         );
@@ -190,7 +196,7 @@ export default function OrderMenu({ token }) {
         <>
           <div className="sheet-back" onClick={() => setOpen(false)} />
           <div className="order-sheet" role="dialog" aria-modal="true" aria-label="طلبك">
-            <h2>طلبك · طاولة <span className="num">{table}</span></h2>
+            <h2>طلبك{table !== 0 && <> · طاولة <span className="num">{table}</span></>}</h2>
             <ul className="cart-lines">
               {lines.map((l) => (
                 <li key={keyOf(l)}>
@@ -207,11 +213,14 @@ export default function OrderMenu({ token }) {
                   </span>
                 </li>
               ))}
+              {total < min && (
+                <li className="min-fill"><span>{label}<small className="muted">لتكملة الحد الأدنى ({price(min)} {CUR})</small></span><b className="num">{money(min - total)}</b></li>
+              )}
             </ul>
             <input className="input" value={note} maxLength={200} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة على الطلب كله (اختياري)" aria-label="ملاحظة على الطلب كله" />
             {err && <p role="alert" style={{ color: 'var(--bad)', margin: 0 }}>{err}</p>}
             <button className="btn primary big" disabled={sending || !count} onClick={send}>
-              {sending ? 'جاري الإرسال…' : <>أرسل الطلب · <span className="num">{money(total)}</span> {CUR}</>}
+              {sending ? 'جاري الإرسال…' : <>أرسل الطلب · <span className="num">{money(Math.max(total, min))}</span> {CUR}</>}
             </button>
             <small className="muted" style={{ textAlign: 'center' }}>الدفع على الكاشير</small>
           </div>

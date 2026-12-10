@@ -75,6 +75,18 @@ export default function Settings() {
           </section>
 
           <section className="panel grid">
+            <h2>طلبات الزبائن</h2>
+            <Switch checked={s.order_enabled !== false} onChange={set('order_enabled')} label="استقبال الطلبات من جوال الزبون"
+              hint={s.order_enabled === false ? 'متوقف: الزبون يشوف المنيو بس، والطلب عند الكاشير.' : 'الزبون يطلب من باركود الطاولة أو باركود «طلب من الكاشير».'} />
+            <div className="grid g2">
+              <Field label="الحد الأدنى للطلب" hint="0 = بدون حد"><NumInput value={s.order_min ?? 0} onChange={set('order_min')} suffix="ر.س" /></Field>
+              <Field label="البند اللي يكمّل الطلب" hint="يضاف تلقائياً لو الطلب أقل من الحد"><input className="input" value={s.order_min_label ?? 'جلسة مباراة'} onChange={(e) => set('order_min_label')(e.target.value)} /></Field>
+              <Field label="رقم أول طلب باليوم" hint="يتجدد كل يوم بعد منتصف الليل (12) ويرجع لهذا الرقم"><NumInput value={s.order_start ?? 1} onChange={set('order_start')} /></Field>
+              <Field label="أقصى طلبات مفتوحة للطاولة" hint="غير المدفوعة، يحمي من الطلبات الوهمية"><NumInput value={s.order_max_open ?? 5} onChange={set('order_max_open')} /></Field>
+            </div>
+          </section>
+
+          <section className="panel grid">
             <h2>الضريبة والربح</h2>
             <Switch checked={s.vat_registered} onChange={set('vat_registered')} label="المنشأة مسجلة في ضريبة القيمة المضافة"
               hint={s.vat_registered ? 'التكلفة تنحسب بدون ضريبة (تسترجعها)، والربح ينحسب بعد ما تطلع ضريبة البيع.' : 'الضريبة اللي تدفعها على المشتريات تنحسب ضمن التكلفة.'} />
@@ -120,7 +132,7 @@ export default function Settings() {
             <div className="row">
               <Link to="/menu" className="btn" target="_blank"><Tv /> افتح المنيو</Link>
               <button className="btn" onClick={() => { navigator.clipboard?.writeText(menuUrl); toast('انسخ الرابط'); }}><Copy /> انسخ الرابط</button>
-              <button className="btn" onClick={() => navigate('/qr')}><QrCode /> رمز QR</button>
+              <button className="btn" onClick={() => navigate('/qr')}><QrCode /> طلب من الكاشير</button>
             </div>
           </section>
 

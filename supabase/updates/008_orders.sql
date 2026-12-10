@@ -37,7 +37,19 @@ where s.id = 1 and p.on_menu and not p.is_component and p.sell_price > 0 and coa
 revoke all on public.public_menu from anon;
 grant select on public.public_menu to anon, authenticated;
 
+-- ───── إعدادات طلبات الزبائن (المدير فقط يعدلها من الإعدادات) ─────
+alter table public.settings add column if not exists order_enabled boolean not null default true;
+alter table public.settings add column if not exists order_min numeric not null default 0;
+alter table public.settings add column if not exists order_max_open int not null default 5;
+alter table public.settings add column if not exists order_start int not null default 1; -- رقم أول طلب باليوم، يرجع له بعد منتصف الليل
+alter table public.settings add column if not exists order_min_label text not null default 'جلسة مباراة'; -- بند يكمّل الطلب للحد الأدنى
+drop view if exists public.public_shop;
+create view public.public_shop as
+select shop_name, menu_note, vat_registered, menu_lang, order_enabled, order_min, order_min_label from public.settings where id = 1;
+grant select on public.public_shop to anon, authenticated;
+
 -- ───── الطاولات: كل طاولة لها رمز سري داخل الباركود ─────
+-- num = 0 هو باركود «طلب من الكاشير» (بدون طاولة)
 create table if not exists public.cafe_tables (
   id text primary key default gen_random_uuid()::text,
   num int not null unique,
@@ -49,6 +61,7 @@ create table if not exists public.cafe_tables (
 create table if not exists public.orders (
   id text primary key default gen_random_uuid()::text,
   num bigint generated always as identity,
+  ticket int, -- رقم الطلب المعروض: يبدأ من order_start ويتجدد كل يوم (بتوقيت الرياض)
   table_num int not null,
   items jsonb not null,              -- [{id, name, size, qty, price, sugar, herb, note}]
   total numeric not null,
@@ -61,6 +74,7 @@ create table if not exists public.orders (
 create index if not exists orders_created_idx on public.orders(created_at);
 
 alter table public.cafe_tables enable row level security;
+alter table public.orders add column if not exists ticket int;
 alter table public.orders enable row level security;
 drop policy if exists "tables_read" on public.cafe_tables;
 drop policy if exists "tables_admin" on public.cafe_tables;
@@ -81,10 +95,11 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- طلب الزبون: الأسعار تنحسب هنا من المنيو، مو من جوال الزبون
-create or replace function public.place_order(p_token text, p_items jsonb, p_note text default '') returns jsonb
+-- بناء الطلب (داخلي): الأسعار من المنيو، يكمّل الحد الأدنى للزبائن فقط، ويعطي رقم الطلب
+create or replace function public.build_order(p_table_num int, p_items jsonb, p_note text, p_fill boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
-  t public.cafe_tables;
+  st public.settings;
   line jsonb;
   m record;
   q numeric;
@@ -92,23 +107,18 @@ declare
   v_herb text;
   v_items jsonb := '[]'::jsonb;
   v_total numeric := 0;
+  v_ticket int;
   o public.orders;
 begin
-  -- قفل الطاولة عشان الحد ينحسب صح لو وصل أكثر من طلب بنفس اللحظة
-  select * into t from public.cafe_tables where token = p_token for update;
-  if not found then raise exception 'رمز الطاولة غير صالح'; end if;
+  select * into st from public.settings where id = 1;
   if jsonb_typeof(p_items) is distinct from 'array' then raise exception 'الطلب فاضي'; end if;
   if jsonb_array_length(p_items) not between 1 and 30 then raise exception 'الطلب فاضي أو كبير جداً'; end if;
-  if (select count(*) from public.orders where table_num = t.num and paid_at is null and status <> 'cancelled'
-        and created_at > now() - interval '3 hours') >= 5 then
-    raise exception 'فيه طلبات كثيرة على هالطاولة، تفضل عند الكاشير';
-  end if;
   for line in select * from jsonb_array_elements(p_items) loop
     q := (line ->> 'qty')::numeric;
     if q is null or q <> trunc(q) or q not between 1 and 20 then raise exception 'الكمية غير صحيحة'; end if;
     select * into m from public.public_menu where id = line ->> 'id';
     if not found then raise exception 'فيه صنف ما عاد متوفر، حدّث الصفحة'; end if;
-    if m.stock_status = 'out' then raise exception 'نفد: % %', m.name, coalesce(m.size, ''); end if;
+    if m.stock_status = 'out' then raise exception 'غير متوفر: % %', m.name, coalesce(m.size, ''); end if;
     v_sugar := case when m.ask_sugar then coalesce(line ->> 'sugar', 'مضبوط') else '' end;
     v_herb := case when m.ask_herbs then coalesce(line ->> 'herb', 'بدون') else '' end;
     if v_sugar not in ('', 'بدون', 'خفيف', 'مضبوط', 'زيادة') or v_herb not in ('', 'بدون', 'حبق', 'نعناع', 'مخلوط') then
@@ -119,10 +129,48 @@ begin
       'stock', case when m.stock_status = 'note' then m.stock_note else '' end);
     v_total := v_total + m.shelf_price * q;
   end loop;
-  insert into public.orders (table_num, items, total, note)
-  values (t.num, v_items, v_total, left(coalesce(p_note, ''), 200))
+  -- ما وصل للحد الأدنى: يضاف بند (مثل «جلسة مباراة») يكمّل السعر
+  if p_fill and v_total < st.order_min then
+    v_items := v_items || jsonb_build_object('id', 'min-fill', 'name', st.order_min_label, 'size', '', 'qty', 1, 'price', st.order_min - v_total,
+      'sugar', '', 'herb', '', 'note', '', 'stock', '');
+    v_total := st.order_min;
+  end if;
+  -- رقم الطلب: يكمل من آخر رقم اليوم (بتوقيت الرياض) أو يبدأ من الرقم اللي حدده المدير
+  perform pg_advisory_xact_lock(8008);
+  select greatest(st.order_start, coalesce(max(ticket) + 1, st.order_start)) into v_ticket from public.orders
+  where (created_at at time zone 'Asia/Riyadh')::date = (now() at time zone 'Asia/Riyadh')::date;
+  insert into public.orders (table_num, items, total, note, ticket)
+  values (p_table_num, v_items, v_total, left(coalesce(p_note, ''), 200), v_ticket)
   returning * into o;
-  return jsonb_build_object('num', o.num, 'table_num', o.table_num, 'total', o.total);
+  return jsonb_build_object('num', o.ticket, 'table_num', o.table_num, 'total', o.total);
+end $$;
+
+-- طلب الزبون من الباركود
+create or replace function public.place_order(p_token text, p_items jsonb, p_note text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  t public.cafe_tables;
+  st public.settings;
+begin
+  select * into st from public.settings where id = 1;
+  if not st.order_enabled then raise exception 'الطلب من الجوال متوقف حالياً، تفضل عند الكاشير'; end if;
+  -- قفل الطاولة عشان الحد ينحسب صح لو وصل أكثر من طلب بنفس اللحظة
+  select * into t from public.cafe_tables where token = p_token for update;
+  if not found then raise exception 'رمز الطاولة غير صالح'; end if;
+  if (select count(*) from public.orders where table_num = t.num and paid_at is null and status <> 'cancelled'
+        and created_at > now() - interval '3 hours') >= (case when t.num = 0 then 40 else st.order_max_open end) then
+    raise exception 'فيه طلبات كثيرة، تفضل عند الكاشير';
+  end if;
+  return public.build_order(t.num, p_items, p_note, true);
+end $$;
+
+-- طلب يدخله الكاشير أو المدير (زبون ما استخدم الباركود): نفس الترقيم، بدون حد أدنى ولا حدود الطلبات
+create or replace function public.staff_order(p_table int, p_items jsonb, p_note text default '') returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  if public.staff_role() not in ('admin', 'cashier') then raise exception 'ما عندك صلاحية'; end if;
+  if p_table is null or p_table < 0 or p_table > 999 then raise exception 'رقم الطاولة غير صحيح'; end if;
+  return public.build_order(p_table, p_items, p_note, false);
 end $$;
 
 -- الكاشير: يعلّم الطلب مدفوع ويسجله في المبيعات مرة وحدة
@@ -146,9 +194,9 @@ begin
   from jsonb_array_elements(o.items) i;
 end $$;
 
-revoke all on function public.table_info(text), public.place_order(text, jsonb, text), public.pay_order(text) from public, anon, authenticated;
+revoke all on function public.table_info(text), public.place_order(text, jsonb, text), public.pay_order(text), public.build_order(int, jsonb, text, boolean), public.staff_order(int, jsonb, text) from public, anon, authenticated;
 grant execute on function public.table_info(text), public.place_order(text, jsonb, text) to anon, authenticated;
-grant execute on function public.pay_order(text) to authenticated;
+grant execute on function public.pay_order(text), public.staff_order(int, jsonb, text) to authenticated;
 
 do $$
 begin

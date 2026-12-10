@@ -4,10 +4,10 @@ import { db } from '../lib/db.js';
 import { useStore } from '../lib/store.jsx';
 import { Empty, Field, Modal, Seg } from '../components/ui.jsx';
 
-const STATES = [['ok', 'متوفر'], ['out', 'غير ممكن البيع'], ['hidden', 'مخفي'], ['note', 'يُباع مع تعديل']];
+const STATES = [['ok', 'متوفر'], ['out', 'غير متوفر'], ['hidden', 'مخفي'], ['note', 'يُباع مع تعديل']];
 const HINT = {
   ok: 'يرجع يظهر وينطلب عادي.',
-  out: 'يظهر في المنيو «نفد» والزبون ما يقدر يطلبه، وتكتب له السبب لو تبي.',
+  out: 'يظهر في المنيو «غير متوفر» والزبون ما يقدر يطلبه، وتكتب له السبب لو تبي.',
   hidden: 'يختفي من المنيو كأنه مو موجود.',
   note: 'يظهر وينطلب، وتطلع الملاحظة أو التعديل للزبون وللمطبخ (مثل: بدون ثلج، أو بديل).',
 };
@@ -59,7 +59,7 @@ export default function Availability() {
     const s = [...new Set(list.map(status))];
     return s.length === 1 ? s[0] : 'mixed';
   };
-  const label = (st) => ({ out: 'غير ممكن', hidden: 'مخفي', note: 'تعديل' })[st];
+  const label = (st) => ({ out: 'غير متوفر', hidden: 'مخفي', note: 'تعديل' })[st];
 
   return (
     <>

@@ -4,6 +4,11 @@ export const DEFAULT_SETTINGS = {
   id: 1,
   shop_name: 'مأنس',
   menu_note: '',
+  order_enabled: true, // يقبل طلبات الزبائن من الجوال
+  order_min: 0,        // أقل مبلغ للطلب (0 = بدون حد)
+  order_min_label: 'جلسة مباراة', // البند اللي يكمّل الطلب للحد الأدنى
+  order_start: 1,      // رقم أول طلب باليوم (يتجدد بعد منتصف الليل)
+  order_max_open: 5,   // أكثر عدد طلبات غير مدفوعة للطاولة الواحدة
   vat_rate: 15,
   vat_registered: false,
   target_margin: 65,

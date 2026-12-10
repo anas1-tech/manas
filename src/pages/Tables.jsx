@@ -16,7 +16,7 @@ export default function Tables() {
   const [count, setCount] = useState(1);
   const [confirm, confirmUi] = useConfirm();
 
-  const load = () => db.listTables().then(setTables).catch((e) => { setTables([]); toast(`ما قدرنا نجيب الطاولات: ${e.message}`, 'err'); });
+  const load = () => db.listTables().then((l) => setTables(l.filter((x) => x.num > 0))).catch((e) => { setTables([]); toast(`ما قدرنا نجيب الطاولات: ${e.message}`, 'err'); });
   useEffect(() => { load(); }, []);
 
   const act = async (fn, ok) => {

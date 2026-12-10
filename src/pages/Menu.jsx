@@ -126,7 +126,7 @@ export default function Menu() {
 
 function Price({ value, cal, out, lang }) {
   if (value == null) return <span className="menu-price none">–</span>;
-  if (out) return <span className="menu-price none sold-out">{lang === 'en' ? 'Sold out' : 'نفد'}</span>;
+  if (out) return <span className="menu-price none sold-out">{lang === 'en' ? 'Unavailable' : 'غير متوفر'}</span>;
   return (
     <span className="menu-price">
       {fmt(value)}

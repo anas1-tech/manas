@@ -20,7 +20,7 @@ const NEW_TABLES = ['expenses', 'sales', 'stock_moves', 'supplier_prices', 'staf
 const NEW_COLS = {
   materials: ['density', 'min_stock'],
   products: ['serving_unit', 'kind', 'name_en', 'description_en', 'image_url', 'expected_units', 'buy_price', 'calories', 'allergens', 'ask_sugar', 'ask_herbs', 'stock_status', 'stock_note'],
-  settings: ['working_days', 'menu_lang', 'overhead_mode', 'expected_units', 'biz'],
+  settings: ['working_days', 'menu_lang', 'overhead_mode', 'expected_units', 'biz', 'order_enabled', 'order_min', 'order_max_open', 'order_min_label', 'order_start'],
   sales: ['discount'],
 };
 export let schemaOutdated = false;
@@ -63,7 +63,7 @@ const remoteDb = {
     const probe = await supabase.from('products').select('kind,serving_unit').limit(1);
     const probe2 = await supabase.from('settings').select('overhead_mode,expected_units').limit(1);
     const probe3 = await supabase.from('sales').select('discount').limit(1);
-    const probe4 = await supabase.from('settings').select('biz').limit(1);
+    const probe4 = await supabase.from('settings').select('biz,order_enabled,order_min,order_max_open,order_min_label,order_start').limit(1);
     const probe5 = await supabase.from('products').select('expected_units').limit(1);
     const probe6 = await supabase.from('products').select('buy_price,calories,allergens,ask_sugar,ask_herbs,stock_status,stock_note').limit(1);
     const probe7 = await supabase.from('orders').select('id').limit(1);
@@ -138,8 +138,17 @@ const remoteDb = {
     const { error } = await supabase.from('cafe_tables').delete().eq('id', id);
     if (error) throw error;
   },
+  async counterTable() {
+    const find = async () => (await this.listTables()).find((x) => x.num === 0);
+    return (await find()) || (await this.addTables([0]), await find());
+  },
   async tableInfo(token) {
     const { data, error } = await supabase.rpc('table_info', { p_token: token });
+    if (error) throw error;
+    return data;
+  },
+  async staffOrder(table, items, note) {
+    const { data, error } = await supabase.rpc('staff_order', { p_table: table, p_items: items, p_note: note });
     if (error) throw error;
     return data;
   },
@@ -253,7 +262,7 @@ const localDb = {
       ask_sugar: asks(p, 'ask_sugar'), ask_herbs: asks(p, 'ask_herbs'),
       shelf_price: s.vat_registered && !p.price_includes_vat ? +(p.sell_price * f).toFixed(2) : p.sell_price,
     }));
-    return { items, shop: { shop_name: s.shop_name, menu_note: s.menu_note, vat_registered: s.vat_registered, menu_lang: s.menu_lang } };
+    return { items, shop: { shop_name: s.shop_name, menu_note: s.menu_note, vat_registered: s.vat_registered, menu_lang: s.menu_lang, order_enabled: s.order_enabled !== false, order_min: Number(s.order_min) || 0, order_min_label: s.order_min_label || 'جلسة مباراة' } };
   },
   // نفس منطق دوال قاعدة البيانات، للتجربة على جهاز واحد
   async listTables() { return [...readLocal().tables].sort((a, b) => a.num - b.num); },
@@ -263,30 +272,51 @@ const localDb = {
     writeLocal(d);
   },
   async removeTable(id) { const d = readLocal(); d.tables = d.tables.filter((t) => t.id !== id); writeLocal(d); },
+  async counterTable() {
+    const find = async () => (await this.listTables()).find((x) => x.num === 0);
+    return (await find()) || (await this.addTables([0]), await find());
+  },
   async tableInfo(token) { return readLocal().tables.find((t) => t.token === token)?.num ?? null; },
   async placeOrder(token, items, note) {
     const menu = (await this.loadMenu()).items;
     const d = readLocal();
     const table = d.tables.find((t) => t.token === token);
     if (!table) throw new Error('رمز الطاولة غير صالح');
+    if (d.settings.order_enabled === false) throw new Error('الطلب من الجوال متوقف حالياً، تفضل عند الكاشير');
+    const open = d.orders.filter((o) => o.table_num === table.num && !o.paid_at && o.status !== 'cancelled').length;
+    if (open >= (table.num === 0 ? 40 : Number(d.settings.order_max_open) || 5)) throw new Error('فيه طلبات كثيرة، تفضل عند الكاشير');
+    return this._build(d, menu, table.num, items, note, true);
+  },
+  async staffOrder(table, items, note) {
+    return this._build(readLocal(), (await this.loadMenu()).items, Number(table) || 0, items, note, false);
+  },
+  _build(d, menu, tableNum, items, note, fill) {
     const lines = items.map(({ id, qty, sugar, herb, note: cupNote }) => {
       const m = menu.find((x) => x.id === id);
       if (!m) throw new Error('فيه صنف ما عاد متوفر، حدّث الصفحة');
-      if (m.stock_status === 'out') throw new Error(`نفد: ${m.name} ${m.size || ''}`.trim());
+      if (m.stock_status === 'out') throw new Error(`غير متوفر: ${m.name} ${m.size || ''}`.trim());
       return {
         id, name: m.name, size: m.size || '', qty, price: Number(m.shelf_price),
         stock: m.stock_status === 'note' ? m.stock_note : '',
         sugar: m.ask_sugar ? sugar || 'مضبوط' : '', herb: m.ask_herbs ? herb || 'بدون' : '', note: String(cupNote || '').slice(0, 100),
       };
     });
+    const sum = lines.reduce((a, l) => a + l.price * l.qty, 0);
+    const min = Number(d.settings.order_min) || 0;
+    if (fill && sum < min) lines.push({ id: 'min-fill', name: d.settings.order_min_label || 'جلسة مباراة', size: '', qty: 1, price: +(min - sum).toFixed(2), sugar: '', herb: '', note: '', stock: '' });
+    const day = (iso) => new Date(iso).toLocaleDateString('en-CA', { timeZone: 'Asia/Riyadh' });
+    const today = day(new Date().toISOString());
+    const last = d.orders.filter((o) => day(o.created_at) === today).reduce((a, o) => Math.max(a, o.ticket ?? o.num), 0);
+    const start = Math.max(1, Math.floor(Number(d.settings.order_start) || 1));
+    const ticket = last ? Math.max(start, last + 1) : start;
     const order = {
-      id: crypto.randomUUID(), num: d.orders.reduce((a, o) => Math.max(a, o.num), 0) + 1, table_num: table.num,
-      items: lines, total: lines.reduce((a, l) => a + l.price * l.qty, 0), note: String(note || '').slice(0, 200),
+      id: crypto.randomUUID(), num: d.orders.reduce((a, o) => Math.max(a, o.num), 0) + 1, ticket, table_num: tableNum,
+      items: lines, total: fill ? Math.max(sum, min) : sum, note: String(note || '').slice(0, 200),
       status: 'new', paid_at: null, created_at: new Date().toISOString(),
     };
     d.orders.push(order);
     writeLocal(d);
-    return { num: order.num, table_num: order.table_num, total: order.total };
+    return { num: order.ticket, table_num: order.table_num, total: order.total };
   },
   async listOrders() {
     const since = new Date(Date.now() - 2 * 864e5).toISOString();

@@ -127,7 +127,7 @@ function More() {
   const { isAdmin, role } = useStore();
   const items = [
     ...NAV.filter((n) => isAdmin || n[4]?.includes(role)).map(([p, l, I]) => [p, l, I]),
-    ...(isAdmin ? [['/qr', 'رمز QR للمنيو', QrCode], ['/report', 'تقرير التكاليف', Info]] : []),
+    ...(isAdmin ? [['/qr', 'طلب من الكاشير', QrCode], ['/report', 'تقرير التكاليف', Info]] : []),
   ];
   return (
     <>
