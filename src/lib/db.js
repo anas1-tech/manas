@@ -18,7 +18,7 @@ const NEW_TABLES = ['expenses', 'sales', 'stock_moves', 'supplier_prices', 'staf
 // أعمدة انضافت في تحديثات لاحقة. لو قاعدة البيانات قديمة نحذفها قبل الحفظ بدل ما يفشل
 const NEW_COLS = {
   materials: ['density', 'min_stock'],
-  products: ['serving_unit', 'kind', 'name_en', 'description_en', 'image_url', 'expected_units'],
+  products: ['serving_unit', 'kind', 'name_en', 'description_en', 'image_url', 'expected_units', 'calories', 'allergens'],
   settings: ['working_days', 'menu_lang', 'overhead_mode', 'expected_units', 'biz'],
   sales: ['discount'],
 };
@@ -64,7 +64,8 @@ const remoteDb = {
     const probe3 = await supabase.from('sales').select('discount').limit(1);
     const probe4 = await supabase.from('settings').select('biz').limit(1);
     const probe5 = await supabase.from('products').select('expected_units').limit(1);
-    if (probe.error || probe2.error || probe3.error || probe4.error || probe5.error) markOutdated();
+    const probe6 = await supabase.from('products').select('calories,allergens').limit(1);
+    if (probe.error || probe2.error || probe3.error || probe4.error || probe5.error || probe6.error) markOutdated();
     const email = (await supabase.auth.getUser()).data.user?.email?.toLowerCase();
     const me = (st.data || []).find((x) => x.email.toLowerCase() === email);
     // قبل التحديث: أي حساب يعتبر مدير (مثل ما كان)
@@ -194,6 +195,7 @@ const localDb = {
     const items = d.products.filter((p) => p.on_menu && !p.is_component && Number(p.sell_price) > 0).map((p) => ({
       id: p.id, name: p.name, size: p.size, category: p.category, description: p.description, serving_ml: p.serving_ml, sort: p.sort,
       kind: p.kind || 'product', name_en: p.name_en, description_en: p.description_en, image_url: p.image_url,
+      calories: p.calories ?? null, allergens: p.allergens ?? null,
       shelf_price: s.vat_registered && !p.price_includes_vat ? +(p.sell_price * f).toFixed(2) : p.sell_price,
     }));
     return { items, shop: { shop_name: s.shop_name, menu_note: s.menu_note, vat_registered: s.vat_registered, menu_lang: s.menu_lang } };

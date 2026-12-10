@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
-import { Plus, Search, Trash2, Copy, X, Layers, Sparkles, ImagePlus, Gift, PlusCircle } from 'lucide-react';
+import { Plus, Search, Trash2, Copy, X, Layers, Sparkles, ImagePlus, Gift, PlusCircle, Flame, ShieldAlert } from 'lucide-react';
 import { useStore } from '../lib/store.jsx';
 import { makeCalc, suggestPrice, fullCost } from '../lib/calc.js';
 import { UNITS, unitsForBase, unitsForMaterial, baseOf, BASE_NAME } from '../lib/units.js';
 import { money, num, pct, CUR } from '../lib/format.js';
 import { Field, NumInput, Switch, Sheet, Empty, MarginChip, useConfirm, navigate, Combo, Select } from '../components/ui.jsx';
 import { CostBar, Cup, colorLines, OTHER } from '../components/charts.jsx';
+import { ALLERGENS, allergensKnown, normAllergens, normCalories } from '../lib/allergens.js';
 
 const SIZES = ['صغير', 'وسط', 'كبير'];
 // أحجام الأكواب الشائعة حسب الوحدة
@@ -14,7 +15,7 @@ const SERVING_UNITS = ['ml', 'oz', 'L', 'cup'];
 
 export const blankProduct = (s) => ({
   id: crypto.randomUUID(), name: '', size: '', category: '', description: '', serving_ml: 240, serving_unit: 'ml', waste_pct: Number(s.default_waste) || 0,
-  sell_price: '', price_includes_vat: true, on_menu: true, is_component: false, yield_qty: 1, yield_unit: 'pcs', sort: 0, items: [], kind: 'product', name_en: '', description_en: '', image_url: '',
+  sell_price: '', price_includes_vat: true, on_menu: true, is_component: false, yield_qty: 1, yield_unit: 'pcs', sort: 0, items: [], kind: 'product', name_en: '', description_en: '', image_url: '', calories: '', allergens: null,
 });
 
 export default function Products() {
@@ -36,6 +37,8 @@ export default function Products() {
     return [...g];
   }, [list]);
   const mixCount = products.filter((p) => p.is_component).length;
+  // منتجات للبيع ناقصها سعرات أو مسببات (null = ما انحدد، [] = ما فيه مسببات)
+  const missingInfo = products.filter((p) => !p.is_component && (p.calories == null || !allergensKnown(p.allergens))).length;
 
   const openNew = () => setEdit({
     ...blankProduct(settings),
@@ -67,6 +70,9 @@ export default function Products() {
 
       {view === 'addon' && <div className="banner"><PlusCircle />الإضافة شي ينضاف على أي مشروب بسعر: شوت إضافي، حليب نباتي، سيرب، زعفران. لها وصفة وتكلفة وربح مثل أي منتج، وتطلع في المنيو.</div>}
       {view === 'combo' && <div className="banner"><Gift />العرض يجمع أكثر من منتج بسعر واحد (مثل كرك + كوكيز). الموقع يقول لك كم يوفر الزبون، وهل العرض لسا رابح.</div>}
+      {(view === 'sell' || view === 'addon') && missingInfo > 0 && (
+        <div className="banner"><ShieldAlert />فيه <b className="num">{missingInfo}</b> منتج ما انكتب له سعرات أو مسببات حساسية. افتح المنتج وعبّي «السعرات ومسببات الحساسية» (اختر «ما فيه مسببات» إذا فعلاً ما فيه).</div>
+      )}
       {view === 'mix' && <div className="banner"><Layers />الخلطة شي تحضّره بكمية كبيرة (مثل خلطة كرك 2 لتر أو دلة قهوة) وتصب منه في أكثر من منتج. تكلفتها تنحسب مرة وحدة وتتوزع على كل كوب.</div>}
 
       {!materials.length && !products.length ? (
@@ -88,6 +94,12 @@ export default function Products() {
                   <button className="item" key={p.id} onClick={() => setEdit(structuredClone(p))}>
                     <span className="item-title">{p.name} {p.size && <span className="size-tag">{p.size}</span>} {!p.is_component && !p.on_menu && <span className="chip">مخفي من المنيو</span>}</span>
                     <span className="item-sub">
+                      {!p.is_component && (p.calories != null || allergensKnown(p.allergens)) && (
+                        <span className="nutri-line">
+                          {p.calories != null && <><Flame aria-hidden="true" /><span className="num">{p.calories}</span> سعرة</>}
+                          {allergensKnown(p.allergens) && p.allergens.length > 0 && <> · ⚠ {p.allergens.length > 2 ? `${p.allergens.length} مسببات` : p.allergens.map((k) => ALLERGENS.find((a) => a[0] === k)?.[1] ?? k).join('، ')}</>}
+                        </span>
+                      )}
                       {p.is_component
                         ? <>تطلع <span className="num">{num(p.yield_qty)}</span> {UNITS[p.yield_unit]?.label} · تكلفتها <span className="num">{money(c.total)}</span> {CUR}</>
                         : (() => {
@@ -174,6 +186,7 @@ function ProductEditor({ initial, isNew, onClose, onSave, onDelete, onDuplicate 
   const save = () => onSave({
     ...p, name: p.name.trim(), sell_price: Number(p.sell_price) || 0, waste_pct: Number(p.waste_pct) || 0,
     serving_ml: p.serving_ml === '' ? null : p.serving_ml, yield_qty: Number(p.yield_qty) || 1,
+    calories: p.is_component ? null : normCalories(p.calories), allergens: p.is_component ? null : normAllergens(p.allergens),
     items: p.items.map((it) => ({ ...it, qty: Number(it.qty) })),
   });
 
@@ -396,6 +409,34 @@ function ProductEditor({ initial, isNew, onClose, onSave, onDelete, onDuplicate 
         </div>
       )}
 
+      {/* السعرات ومسببات الحساسية */}
+      {!p.is_component && (
+        <div className="panel">
+          <div className="panel-head">
+            <h3>السعرات ومسببات الحساسية</h3>
+            <span className="muted small">للحصة الوحدة (الكوب أو القطعة)</span>
+          </div>
+          <div className="grid g2">
+            <Field label="السعرات الحرارية" hint="تقدير للحصة كاملة. تطلع في المنيو.">
+              <NumInput value={p.calories ?? ''} onChange={set('calories')} suffix="سعرة" />
+            </Field>
+          </div>
+          <Field label="مسببات الحساسية" group hint={!allergensKnown(p.allergens) ? 'ما انحدد بعد. لا تتركها فاضية لو المنتج فيه مسبب.' : p.allergens.length ? '' : 'مؤكد ما فيه مسببات.'}>
+            <div className="chips">
+              {ALLERGENS.map(([k, ar]) => {
+                const on = allergensKnown(p.allergens) && p.allergens.includes(k);
+                return (
+                  <button type="button" key={k} className="filter-chip" aria-pressed={on}
+                    onClick={() => setP((x) => { const cur = allergensKnown(x.allergens) ? x.allergens : []; return { ...x, allergens: on ? cur.filter((a) => a !== k) : [...cur, k] }; })}>{ar}</button>
+                );
+              })}
+              <button type="button" className="filter-chip" aria-pressed={allergensKnown(p.allergens) && p.allergens.length === 0} onClick={() => set('allergens')([])}>ما فيه مسببات</button>
+              {allergensKnown(p.allergens) && <button type="button" className="btn sm ghost" onClick={() => set('allergens')(null)}>مسح</button>}
+            </div>
+          </Field>
+        </div>
+      )}
+
       {dup && <DuplicateDialog p={p} onClose={() => setDup(false)} onDone={(copy) => { setDup(false); onDuplicate(copy); }} />}
       {confirmUi}
     </Sheet>
@@ -422,6 +463,7 @@ function DuplicateDialog({ p, onClose, onDone }) {
             <button className="btn primary" onClick={() => onDone({
               ...structuredClone(p), id: crypto.randomUUID(), size, sort: (p.sort ?? 0) + 0.5,
               serving_ml: p.serving_ml ? Math.round(p.serving_ml * factor) : p.serving_ml,
+              calories: Number(p.calories) > 0 ? Math.round(p.calories * factor) : p.calories,
               sell_price: p.sell_price ? Math.ceil(p.sell_price * factor * 2) / 2 : p.sell_price,
               items: p.items.map((it) => (baseOf(it.unit) === 'pcs' ? { ...it } : { ...it, qty: +(Number(it.qty) * factor).toFixed(2) })),
             })}>سوّ النسخة</button>

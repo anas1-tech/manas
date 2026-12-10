@@ -5,7 +5,9 @@ import SQL4 from '../supabase/updates/004_overhead.sql?raw';
 import SQL5 from '../supabase/updates/005_discounts.sql?raw';
 import SQL6 from '../supabase/updates/006_pricing.sql?raw';
 import SQL7 from '../supabase/updates/007_assets.sql?raw';
-const UPDATE_SQL = `${SQL3}\n${SQL4}\n${SQL5}\n${SQL6}\n${SQL7}`;
+import SQL8 from '../supabase/updates/008_nutrition.sql?raw';
+import SQL9 from '../supabase/updates/009_nutrition_values.sql?raw';
+const UPDATE_SQL = `${SQL3}\n${SQL4}\n${SQL5}\n${SQL6}\n${SQL7}\n${SQL8}\n${SQL9}`;
 import { StoreProvider, useStore, useAuth } from './lib/store.jsx';
 import { isRemote, schemaOutdated, supabase } from './lib/db.js';
 import { Link, Toasts, usePath } from './components/ui.jsx';
@@ -87,7 +89,7 @@ function Shell({ path }) {
         {outdated && isAdmin && (
           <div className="banner no-print">
             <Info />
-            <span style={{ flex: 1 }}>قاعدة البيانات تحتاج تحديث عشان تشتغل <b>المبيعات والمخزون والمصاريف والموردين والموظفين والصور والتسعير والعروض</b>. انسخ الكود والصقه في Supabase ← SQL Editor ← Run، وبعدها حدّث الصفحة.</span>
+            <span style={{ flex: 1 }}>قاعدة البيانات تحتاج تحديث عشان تشتغل <b>المبيعات والمخزون والمصاريف والموردين والموظفين والصور والتسعير والعروض والسعرات ومسببات الحساسية</b>. انسخ الكود والصقه في Supabase ← SQL Editor ← Run، وبعدها حدّث الصفحة.</span>
             <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(UPDATE_SQL); toast('انسخ كود التحديث'); }}><Copy size={16} /> انسخ الكود</button>
           </div>
         )}

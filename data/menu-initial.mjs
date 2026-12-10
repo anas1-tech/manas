@@ -2,7 +2,7 @@
 const TEA = ['ورق صغير', 'ورق كبير', 'زجاج كبير', 'براد صغير', 'براد وسط', 'براد كبير'];
 const tea = (name, prices) => prices.map((p, i) => [name, TEA[i], 'الشاهي', p]);
 
-export const MENU_NOTE = 'إعادة تعبئة الشاهي: اللتر 15 ريال · الكاسة 3 ريال';
+export const MENU_NOTE = 'مسببات الحساسية والسعرات الحرارية تقريبية';
 
 // [الاسم، الحجم، التصنيف، السعر]
 export const ROWS = [

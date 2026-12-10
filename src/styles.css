@@ -175,6 +175,8 @@ td.num, th.num { display: table-cell; text-align: end; }
 .chip.warn { background: var(--warn-soft); color: var(--warn); }
 .chip.bad { background: var(--bad-soft); color: var(--bad); }
 .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.nutri-line { display: inline-flex; align-items: center; gap: 4px; margin-inline-end: 8px; }
+.nutri-line svg { width: 13px; height: 13px; color: var(--saffron); }
 .filter-chip { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 5px 14px; cursor: pointer; color: var(--ink-2); font-size: 14px; }
 .filter-chip[aria-pressed='true'] { background: var(--ink); color: var(--surface); border-color: var(--ink); }
 
@@ -382,11 +384,18 @@ td.num, th.num { display: table-cell; text-align: end; }
 .menu-name-text > span:first-child { display: flex; align-items: baseline; gap: .5em; }
 .menu-name-text > span:first-child::after { content: ''; flex: 1; border-bottom: 2px dotted var(--m-line); min-width: 1em; }
 .menu-name-text small { display: block; font-size: .6em; color: var(--m-ink-2); font-weight: 400; line-height: 1.4; }
+.menu-name-text small.menu-info { display: flex; flex-wrap: wrap; gap: .1em .9em; margin-top: .05em; }
+.menu-cal { display: inline-flex; align-items: center; gap: .25em; }
+.menu-cal svg { width: .95em; height: .95em; color: var(--m-accent); }
+.menu-alg::before { content: '⚠ '; color: var(--m-accent); }
 .menu-img { width: 2.6em; height: 2.6em; border-radius: .5em; object-fit: cover; flex: none; background: var(--m-line); }
 .menu-page.photos .menu-name { padding: .35em 0; }
 .menu-name small { display: block; font-size: .6em; color: var(--m-ink-2); font-weight: 400; line-height: 1.4; }
 .menu-price { text-align: center; font-weight: 600; font-size: 1.12em; direction: ltr; }
 .menu-price.none { color: var(--m-ink-2); font-weight: 400; }
+.menu-allergy { display: flex; align-items: center; gap: .7em; margin-top: 1em; padding: .6em 1em; border: 2px solid var(--m-accent); border-radius: .7em; font-size: 1.25em; font-weight: 700; color: var(--m-ink); background: color-mix(in srgb, var(--m-accent) 12%, transparent); }
+.menu-allergy svg { width: 1.5em; height: 1.5em; flex: none; color: var(--m-accent); }
+.menu-allergy small { display: block; font-size: .6em; font-weight: 500; color: var(--m-ink-2); }
 .menu-foot { display: flex; justify-content: space-between; gap: 20px; color: var(--m-ink-2); font-size: .7em; padding-top: 1em; border-top: 1px solid var(--m-line); margin-top: 1em; }
 .menu-tools { position: fixed; top: 12px; inset-inline-start: 12px; display: flex; gap: 8px; opacity: 0; transition: opacity .3s; }
 .menu-page:hover .menu-tools, .menu-tools:focus-within { opacity: 1; }

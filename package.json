@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test src/lib/calc.test.js src/lib/pricing.test.js",
+    "test": "node --test src/lib/calc.test.js src/lib/pricing.test.js src/lib/allergens.test.js",
     "deploy": "node scripts/deploy.mjs"
   },
   "dependencies": {
