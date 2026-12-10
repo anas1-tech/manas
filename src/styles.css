@@ -358,11 +358,11 @@ td.num, th.num { display: table-cell; text-align: end; }
 
 /* ───────── المنيو للزباين ───────── */
 .menu-page {
-  --m-bg: #0f1511; --m-ink: #efe9da; --m-ink-2: #a9b3a2; --m-accent: #e2ac3c; --m-line: #2a352b;
+  --m-bg: #0f1511; --m-ink: #efe9da; --m-ink-2: #a9b3a2; --m-accent: #e2ac3c; --m-line: #2a352b; --m-out: #ff6b57;
   background: var(--m-bg); color: var(--m-ink); min-height: 100dvh; padding: clamp(20px, 3.4vw, 64px) clamp(20px, 4vw, 80px);
   display: flex; flex-direction: column; font-size: clamp(16px, 1.45vw, 30px);
 }
-.menu-page.light { --m-bg: #f3f1e8; --m-ink: #1c2620; --m-ink-2: #5d6a5f; --m-accent: #3e6a2b; --m-line: #d7d9cb; }
+.menu-page.light { --m-bg: #f3f1e8; --m-ink: #1c2620; --m-ink-2: #5d6a5f; --m-accent: #3e6a2b; --m-line: #d7d9cb; --m-out: #c0291a; }
 .menu-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding-bottom: .8em; border-bottom: 2px solid var(--m-line); margin-bottom: 1.2em; }
 .menu-logo { margin: 0; line-height: 0; color: var(--m-ink); }
 .menu-logo .wordmark { height: 3.4em; width: auto; display: block; }
@@ -514,6 +514,12 @@ select option, select optgroup { background: var(--surface); color: var(--ink); 
 .allergen svg { width: 1em; height: 1em; flex: none; translate: 0 .1em; }
 .menu-page .allergen { font-size: .6em; color: var(--m-accent); }
 .menu-cal { display: block; font-size: .5em; font-weight: 400; color: var(--m-ink-2); line-height: 1.2; }
+.allergy-alert { display: flex; align-items: center; gap: 12px; margin: 14px 0; padding: 14px 16px; border: 2px solid var(--warn); border-radius: 14px; background: var(--warn-soft); color: var(--ink); }
+.allergy-alert svg { width: 30px; height: 30px; flex: none; color: var(--warn); }
+.allergy-alert strong { display: block; font-size: 17px; line-height: 1.5; font-weight: 700; }
+.menu-page .allergy-alert { margin: 1.2em 0 .6em; padding: .7em 1em; gap: .8em; border-color: var(--m-accent); background: color-mix(in srgb, var(--m-accent) 16%, transparent); color: var(--m-ink); }
+.menu-page .allergy-alert svg { width: 1.9em; height: 1.9em; color: var(--m-accent); }
+.menu-page .allergy-alert strong { font-size: 1.05em; }
 .nutrition-note { font-size: 13px; color: var(--ink-3); margin: 18px 0 0; }
 .menu-page .nutrition-note { font-size: .65em; color: var(--m-ink-2); }
 
@@ -607,6 +613,10 @@ select option, select optgroup { background: var(--surface); color: var(--ink); 
 .sold-out { font-size: .62em; font-weight: 500; line-height: 1.3; white-space: normal; }
 .stock-note { display: block; font-size: 12.5px; color: var(--warn); font-weight: 500; line-height: 1.5; }
 .menu-page .stock-note { font-size: .6em; color: var(--m-accent); }
+/* الصنف الغير متوفر: الرسالة وملاحظتها بالأحمر */
+.stock-note.out { color: var(--bad); font-weight: 600; }
+.menu-page .stock-note.out, .menu-page .sold-out { color: var(--m-out); font-weight: 700; }
+.pill-out { font-weight: 700; }
 .stock-chip { border: 1px solid var(--line); background: var(--surface); border-radius: 99px; padding: 6px 14px; cursor: pointer; color: var(--ink); font-size: 14px; min-height: 40px; }
 .stock-chip small { margin-inline-start: 6px; font-weight: 600; }
 .stock-chip[data-s='out'] { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }

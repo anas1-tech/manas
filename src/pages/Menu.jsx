@@ -43,14 +43,14 @@ export default function Menu() {
     const c = it.category || 'المشروبات';
     if (!cats.has(c)) cats.set(c, new Map());
     const byName = cats.get(c);
-    if (!byName.has(it.name)) byName.set(it.name, { name: it.name, description: it.description, name_en: it.name_en, description_en: it.description_en, image: it.image_url, sizes: new Map(), cals: new Map(), out: new Set(), notes: new Set(), allergens: new Set() });
+    if (!byName.has(it.name)) byName.set(it.name, { name: it.name, description: it.description, name_en: it.name_en, description_en: it.description_en, image: it.image_url, sizes: new Map(), cals: new Map(), out: new Set(), notes: new Set(), outNotes: new Set(), allergens: new Set() });
     const row = byName.get(it.name);
     if (!row.image && it.image_url) row.image = it.image_url;
     if (!row.name_en && it.name_en) row.name_en = it.name_en;
     row.sizes.set(it.size || '', it.shelf_price);
     row.cals.set(it.size || '', it.calories);
     if (it.stock_status === 'out') row.out.add(it.size || '');
-    if (it.stock_note && it.stock_status !== 'ok') row.notes.add(it.stock_note);
+    if (it.stock_note && it.stock_status !== 'ok') { row.notes.add(it.stock_note); if (it.stock_status === 'out') row.outNotes.add(it.stock_note); }
     for (const a of it.allergens || []) row.allergens.add(a);
     if (!sizeRank.has(it.size || '')) sizeRank.set(it.size || '', sizeRank.size);
     if (!row.description && it.description) row.description = it.description;
@@ -98,7 +98,7 @@ export default function Menu() {
                             <span>{title(r)}{only && !inCols && only[0] && <em className="menu-size">{only[0]}</em>}</span>
                             {sub(r) && <small dir={L === 'both' ? 'ltr' : undefined}>{sub(r)}</small>}
                             <AllergenWarning keys={[...r.allergens]} lang={L} />
-                            {[...r.notes].map((n) => <small className="stock-note" key={n}>{n}</small>)}
+                            {[...r.notes].map((n) => <small className={`stock-note${r.outNotes.has(n) ? ' out' : ''}`} key={n}>{n}</small>)}
                           </span>
                         </span>
                         {only && !inCols ? (

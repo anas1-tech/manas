@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CircleCheck, Minus, Plus, Banknote, ShoppingBag } from 'lucide-react';
 import { db } from '../lib/db.js';
 import Wordmark from '../components/Wordmark.jsx';
-import { AllergenWarning, NutritionNote } from '../components/Nutrition.jsx';
+import { AllergenWarning, AllergyAlert, NutritionNote } from '../components/Nutrition.jsx';
 import { money, CUR } from '../lib/format.js';
 import { Modal, Field, Seg } from '../components/ui.jsx';
 import { SUGAR, HERBS, cupText } from '../lib/cupOptions.js';
@@ -135,13 +135,16 @@ export default function OrderMenu({ token }) {
           {paused && <p className="banner" role="status">الطلب من الجوال متوقف حالياً. تقدر تشوف المنيو وتطلب من الكاشير.</p>}
           {token && !paused && table == null && <p className="banner" role="alert">رمز الطاولة غير صالح. تقدر تشوف المنيو وتطلب من الكاشير.</p>}
           {canOrder && min > 0 && <p className="min-note" role="note">الحد الأدنى للطلب (<b className="num">{price(min)}</b> {CUR}). في حال عدم الوصول للحد سيتم إضافة {label} لتكملة السعر.</p>}
+          {data.items.some((i) => i.allergens?.length) && <AllergyAlert />}
           {[...cats].map(([cat, names], ci) => (
             <section key={cat} id={`cat-${ci}`} data-cat={cat} className="order-cat">
               <h2>{cat}</h2>
               {[...names].map(([name, sizes]) => {
                 const pic = sizes.find((s) => s.image_url);
                 const desc = sizes.find((s) => s.description)?.description;
-                const notes = [...new Set(sizes.filter((s) => s.stock_note && s.stock_status !== 'ok').map((s) => (sizes.length > 1 && s.size ? `${s.size}: ${s.stock_note}` : s.stock_note)))];
+                const noted = sizes.filter((s) => s.stock_note && s.stock_status !== 'ok');
+                const notes = [...new Set(noted.map((s) => (sizes.length > 1 && s.size ? `${s.size}: ${s.stock_note}` : s.stock_note)))];
+                const outNotes = new Set(noted.filter((s) => s.stock_status === 'out').map((s) => (sizes.length > 1 && s.size ? `${s.size}: ${s.stock_note}` : s.stock_note)));
                 return (
                   <article className="order-item" key={name}>
                     <div className="order-item-head">
@@ -149,7 +152,7 @@ export default function OrderMenu({ token }) {
                         <h3>{name}</h3>
                         {desc && <p>{desc}</p>}
                         <AllergenWarning keys={[...new Set(sizes.flatMap((s) => s.allergens || []))]} />
-                        {notes.map((n) => <small className="stock-note" key={n}>{n}</small>)}
+                        {notes.map((n) => <small className={`stock-note${outNotes.has(n) ? ' out' : ''}`} key={n}>{n}</small>)}
                       </div>
                       {pic && <img src={pic.image_url} alt="" loading="lazy" />}
                     </div>
@@ -174,7 +177,7 @@ export default function OrderMenu({ token }) {
               })}
             </section>
           ))}
-          <NutritionNote items={data.items} />
+          <NutritionNote items={data.items} noAlert />
           <footer className="order-foot">
             {data.shop.menu_note && <p>{data.shop.menu_note}</p>}
             <p>الأسعار بالريال{data.shop.vat_registered ? ' وشاملة الضريبة' : ''}.{!canOrder && ' للطلب تواصل مع الكاشير.'}</p>
