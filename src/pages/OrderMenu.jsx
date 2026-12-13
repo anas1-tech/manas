@@ -25,10 +25,12 @@ export default function OrderMenu({ token }) {
   const [active, setActive] = useState('');
   const tabs = useRef(null);
   const saved = `order:${token}`;
-  const [done, setDone] = useState(() => { try { return token && JSON.parse(sessionStorage.getItem(saved)); } catch { return null; } });
+  const sendLock = useRef(false);
+  // شاشة «وصل طلبك» تنمسح بعد 3 ساعات (ما تبقى لليوم الثاني)
+  const [done, setDone] = useState(() => { try { const r = token && JSON.parse(sessionStorage.getItem(saved)); return r && Date.now() - (r.at || 0) < 3 * 36e5 ? r : null; } catch { return null; } });
 
   const load = () => Promise.all([db.loadMenu(), token ? db.tableInfo(token) : null])
-    .then(([m, t]) => { setData(m); setTable(t); })
+    .then(([m, t]) => { setData(m); setTable(t); setErr(''); })
     .catch(() => setErr('ما قدرنا نحمّل المنيو. تأكد من الإنترنت وحدّث الصفحة.'));
   useEffect(() => {
     document.title = token ? 'اطلب' : 'المنيو';
@@ -52,6 +54,14 @@ export default function OrderMenu({ token }) {
     tabs.current?.querySelector('[aria-current="true"]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
   }, [active]);
 
+  // Escape يقفل نافذة السلة أو اختيار الكوب
+  useEffect(() => {
+    if (!open && !cup) return undefined;
+    const h = (e) => { if (e.key === 'Escape') { setCup(null); setOpen(false); } };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, [open, cup]);
+
   if (!data) return <div className="order-page" aria-busy={!err}>{err && <p role="alert">{err}</p>}</div>;
 
   const paused = data.shop.order_enabled === false;
@@ -62,6 +72,7 @@ export default function OrderMenu({ token }) {
   const lines = cart.filter((l) => byId.has(l.id) && byId.get(l.id).stock_status !== 'out').map((l) => ({ ...l, it: byId.get(l.id) }));
   const total = lines.reduce((a, l) => a + Number(l.it.shelf_price) * l.qty, 0);
   const count = lines.reduce((a, l) => a + l.qty, 0);
+  const dropped = cart.length - lines.length; // أصناف في السلة صارت غير متوفرة
 
   // الأكواب المتطابقة تنجمع في سطر واحد
   const keyOf = (l) => JSON.stringify([l.id, l.sugar || '', l.herb || '', l.note || '']);
@@ -90,11 +101,13 @@ export default function OrderMenu({ token }) {
   };
 
   const send = async () => {
+    if (sendLock.current) return; // ضغطتين متتاليتين = طلب واحد
+    sendLock.current = true;
     setSending(true);
     setErr('');
     try {
       const res = await db.placeOrder(token, lines.map(({ it, ...l }) => l), note.trim());
-      sessionStorage.setItem(saved, JSON.stringify(res));
+      sessionStorage.setItem(saved, JSON.stringify({ ...res, at: Date.now() }));
       setDone(res);
       setCart([]);
       setNote('');
@@ -104,6 +117,7 @@ export default function OrderMenu({ token }) {
       setErr(e.message || 'ما انرسل الطلب، حاول مرة ثانية.');
       load();
     }
+    sendLock.current = false;
     setSending(false);
   };
 
@@ -126,14 +140,15 @@ export default function OrderMenu({ token }) {
           <CircleCheck aria-hidden="true" />
           <h2>وصل طلبك للمطبخ</h2>
           <p className="order-no"><span>رقم طلبك</span><b className="num">{done.num}</b></p>
-          <p>{done.table_num !== 0 && <>طاولة <b className="num">{done.table_num}</b></>}</p>
+          <p>{done.table_num !== 0 ? <>طاولة <b className="num">{done.table_num}</b></> : 'استلم طلبك من الكاشير لما ينادى رقمك'}</p>
           <div className="pay-note"><Banknote aria-hidden="true" /><span>الدفع على الكاشير<b><span className="num">{money(Number(done.total))}</span> {CUR}</b></span></div>
           <button className="btn" onClick={() => { sessionStorage.removeItem(saved); setDone(null); }}>اطلب شي ثاني</button>
         </section>
       ) : (
         <>
+          {dropped > 0 && <p className="banner" role="alert">صنف في سلتك صار غير متوفر وانشال من الطلب.</p>}
           {paused && <p className="banner" role="status">الطلب من الجوال متوقف حالياً. تقدر تشوف المنيو وتطلب من الكاشير.</p>}
-          {token && !paused && table == null && <p className="banner" role="alert">رمز الطاولة غير صالح. تقدر تشوف المنيو وتطلب من الكاشير.</p>}
+          {token && !paused && table == null && <p className="banner" role="alert">بطاقة الطاولة هذي ما تشتغل (قديمة أو ملغية). اسأل الكاشير، وتقدر تشوف المنيو.</p>}
           {canOrder && min > 0 && <p className="min-note" role="note">الحد الأدنى للطلب (<b className="num">{price(min)}</b> {CUR}). في حال عدم الوصول للحد سيتم إضافة {label} لتكملة السعر.</p>}
           {data.items.some((i) => i.allergens?.length) && <AllergyAlert />}
           {[...cats].map(([cat, names], ci) => (

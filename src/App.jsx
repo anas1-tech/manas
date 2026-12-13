@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react';
 import { LayoutDashboard, CupSoda, Package, Calculator as CalcIcon, Settings as Gear, Tv, Info, Copy, Receipt, Boxes, Wallet, LayoutGrid, QrCode, LogOut, BookOpen, ShieldCheck, Tag, Wrench, ChefHat, Armchair, Ban } from 'lucide-react';
 import SQL3 from '../supabase/updates/003_features.sql?raw';
 import SQL4 from '../supabase/updates/004_overhead.sql?raw';
@@ -12,27 +12,27 @@ import { isRemote, schemaOutdated, supabase } from './lib/db.js';
 import { Link, Toasts, usePath } from './components/ui.jsx';
 import Wordmark from './components/Wordmark.jsx';
 import { useTheme } from './pages/Settings.jsx';
-import Dashboard from './pages/Dashboard.jsx';
-import Materials from './pages/Materials.jsx';
-import Products from './pages/Products.jsx';
-import Calculator from './pages/Calculator.jsx';
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+const Materials = lazy(() => import('./pages/Materials.jsx'));
+const Products = lazy(() => import('./pages/Products.jsx'));
+const Calculator = lazy(() => import('./pages/Calculator.jsx'));
 import Settings from './pages/Settings.jsx';
-import Menu from './pages/Menu.jsx';
-import Report from './pages/Report.jsx';
+const Menu = lazy(() => import('./pages/Menu.jsx'));
+const Report = lazy(() => import('./pages/Report.jsx'));
 import Login from './pages/Login.jsx';
-import Sales from './pages/Sales.jsx';
-import Expenses from './pages/Expenses.jsx';
-import Inventory from './pages/Inventory.jsx';
-import QR from './pages/QR.jsx';
-import MenuAdmin from './pages/MenuAdmin.jsx';
-import Pricing from './pages/Pricing.jsx';
-import Offers from './pages/Offers.jsx';
-import Assets from './pages/Assets.jsx';
-import OrderMenu from './pages/OrderMenu.jsx';
-import Kitchen from './pages/Kitchen.jsx';
-import Tables from './pages/Tables.jsx';
-import Availability from './pages/Availability.jsx';
-import RawaaImport from './pages/RawaaImport.jsx';
+const Sales = lazy(() => import('./pages/Sales.jsx'));
+const Expenses = lazy(() => import('./pages/Expenses.jsx'));
+const Inventory = lazy(() => import('./pages/Inventory.jsx'));
+const QR = lazy(() => import('./pages/QR.jsx'));
+const MenuAdmin = lazy(() => import('./pages/MenuAdmin.jsx'));
+const Pricing = lazy(() => import('./pages/Pricing.jsx'));
+const Offers = lazy(() => import('./pages/Offers.jsx'));
+const Assets = lazy(() => import('./pages/Assets.jsx'));
+const OrderMenu = lazy(() => import('./pages/OrderMenu.jsx'));
+const Kitchen = lazy(() => import('./pages/Kitchen.jsx'));
+const Tables = lazy(() => import('./pages/Tables.jsx'));
+const Availability = lazy(() => import('./pages/Availability.jsx'));
+const RawaaImport = lazy(() => import('./pages/RawaaImport.jsx'));
 
 // [المسار، الاسم، الأيقونة، الصفحة، أدوار غير المدير اللي تشوفها، في شريط الجوال؟] (المدير يشوف كل شي)
 const NAV = [
@@ -60,7 +60,7 @@ export default function App() {
   const session = useAuth();
   if (path === '/menu') {
     // باركود الطاولة يفتح المنيو مع الطلب
-    return <PublicMenu />;
+    return <Suspense fallback={<div className="login" aria-busy="true" />}><PublicMenu /></Suspense>;
   }
   if (session === undefined) return <div className="login" aria-busy="true" />;
   if (!session) return <Login />;
@@ -111,11 +111,17 @@ function Shell({ path }) {
           <div className="banner no-print">
             <Info />
             <span style={{ flex: 1 }}>قاعدة البيانات تحتاج تحديث عشان تشتغل <b>المبيعات والمخزون والمصاريف والموردين والموظفين والصور والتسعير والعروض والطاولات والطلبات</b>. انسخ الكود والصقه في Supabase ← SQL Editor ← Run، وبعدها حدّث الصفحة.</span>
-            <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(UPDATE_SQL); toast('انسخ كود التحديث'); }}><Copy size={16} /> انسخ الكود</button>
+            <button className="btn sm" onClick={() => { navigator.clipboard?.writeText(UPDATE_SQL); toast('اننسخ كود التحديث'); }}><Copy size={16} /> انسخ الكود</button>
           </div>
         )}
         {error && <div className="banner no-print" style={{ background: 'var(--bad-soft)' }}><Info />ما قدرنا نحمّل البيانات: {error} <button className="btn sm" onClick={reload}>حاول مرة ثانية</button></div>}
-        {loading ? <p className="muted">جاري التحميل…</p> : <Page />}
+        {loading ? <p className="muted">جاري التحميل…</p> : !isAdmin && role === 'none' ? (
+          <div className="card" style={{ maxWidth: 420, margin: '40px auto', textAlign: 'center' }}>
+            <h2>حسابك ما له صلاحية</h2>
+            <p className="muted">سجّلت دخول لكن حسابك مو مضاف في قائمة الموظفين. اطلب من المدير يضيفك من الإعدادات.</p>
+            {isRemote && <button className="btn" onClick={() => supabase.auth.signOut()}>خروج</button>}
+          </div>
+        ) : <Suspense fallback={<p className="muted">جاري التحميل…</p>}><Page /></Suspense>}
       </main>
       <nav className="tabbar" aria-label="التنقل" style={{ gridTemplateColumns: `repeat(${mobile.length}, 1fr)` }}>{mobile.map(link)}</nav>
       <Toasts toasts={toasts} />

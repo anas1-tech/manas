@@ -77,7 +77,7 @@ export default function RawaaImport() {
       if (!ch || ch === SKIP) continue;
       const price = +(l.total / l.qty).toFixed(4);
       let pid = 'rawaa-other'; let pname = l.raw.split('|')[0].trim(); let cost = null;
-      if (ch === MIN_FILL) { pid = 'min-fill'; pname = 'جلسة مباراة'; }
+      if (ch === MIN_FILL) { pid = 'min-fill'; pname = settings.order_min_label || 'جلسة مباراة'; }
       else if (ch !== OTHER) {
         const p = byId.get(ch);
         if (!p) continue;
@@ -91,14 +91,16 @@ export default function RawaaImport() {
   }, [lines, days, map, products, sales]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // يوم فيه مبيعات مسجلة يدوياً وحددته: نضيف مبيعات رواء ثم نحذف المسجل يدوياً لذلك اليوم (ما يتكرر شي)
-  const replaceDays = new Set(cmp.filter((d) => days.has(d.day) && (d.state === 'partial' || d.state === 'covered')).map((d) => d.day));
+  // أيام فيها سطر ما راح ينضاف (تخطي/منتج محذوف): ما نحذف مسجلها اليدوي أبداً
+  const unresolvedDays = new Set((lines || []).filter((l) => days.has(l.day) && !have.has(l.id) && (!choiceOf(l.raw) || choiceOf(l.raw) === SKIP || (![OTHER, MIN_FILL].includes(choiceOf(l.raw)) && !byId.get(choiceOf(l.raw))))).map((l) => l.day));
+  const replaceDays = new Set(cmp.filter((d) => days.has(d.day) && !unresolvedDays.has(d.day) && (d.state === 'partial' || d.state === 'covered')).map((d) => d.day));
   const manual = sales.filter((s) => replaceDays.has(s.sale_date) && !String(s.id).startsWith('rawaa-'));
 
   const go = async () => {
     if (manual.length) {
       const q = manual.reduce((a, s) => a + (Number(s.qty) || 0), 0);
       const t = manual.reduce((a, s) => a + (Number(s.qty) || 0) * (Number(s.unit_price) || 0), 0);
-      const ok = await confirm(`بعد إضافة مبيعات رواء، راح تنحذف ${manual.length} سطر مسجل عندك يدوياً في ${replaceDays.size} يوم (${num(q, 0)} قطعة، ${money(t)} ريال) لأنها تتكرر مع رواء. نكمل؟`, 'أضف واستبدل');
+      const ok = await confirm(`بعد إضافة مبيعات رواء، راح تنحذف ${manual.length} سطر مسجل عندك يدوياً في ${replaceDays.size} يوم (${num(q, 0)} قطعة، ${money(t)} ريال) لأنها تتكرر مع رواء (وتشمل مبيعات طلبات الموقع المدفوعة لو كانت بنفس الأيام). نكمل؟`, 'أضف واستبدل');
       if (!ok) return;
     }
     setBusy(true);
@@ -108,7 +110,7 @@ export default function RawaaImport() {
         const ok = await saveRows('sales', rows.slice(i, i + 200), last ? `انضافت ${rows.length} سطر من رواء` : undefined);
         if (ok === false) throw new Error('توقف الحفظ');
       }
-      for (const s of manual) await deleteRow('sales', s.id);
+      for (const s of manual) if ((await deleteRow('sales', s.id)) === false) throw new Error('فشل حذف بعض المسجل يدوياً (انضافت مبيعات رواء)');
       setLines(null);
       setFile('');
     } catch (e) {

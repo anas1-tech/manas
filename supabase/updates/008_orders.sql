@@ -17,7 +17,7 @@ alter table public.staff drop constraint if exists staff_role_check;
 alter table public.staff add constraint staff_role_check check (role in ('admin','staff','cashier','kitchen'));
 create or replace function public.staff_role() returns text
 language sql stable security definer set search_path = public as $$
-  select coalesce((select role from public.staff where lower(email) = lower(auth.jwt() ->> 'email')), 'staff')
+  select coalesce((select role from public.staff where lower(email) = lower(auth.jwt() ->> 'email')), 'none')
 $$;
 
 -- المنيو العام (سعر الشراء ما يطلع للزبون)
@@ -78,13 +78,13 @@ alter table public.orders add column if not exists ticket int;
 alter table public.orders enable row level security;
 drop policy if exists "tables_read" on public.cafe_tables;
 drop policy if exists "tables_admin" on public.cafe_tables;
-create policy "tables_read" on public.cafe_tables for select to authenticated using (true);
+create policy "tables_read" on public.cafe_tables for select to authenticated using (public.staff_role() <> 'none');
 create policy "tables_admin" on public.cafe_tables for all to authenticated using (public.is_admin()) with check (public.is_admin());
 
 drop policy if exists "orders_read" on public.orders;
 drop policy if exists "orders_update" on public.orders;
-create policy "orders_read" on public.orders for select to authenticated using (true);
-create policy "orders_update" on public.orders for update to authenticated using (true) with check (true);
+create policy "orders_read" on public.orders for select to authenticated using (public.staff_role() <> 'none');
+create policy "orders_update" on public.orders for update to authenticated using (public.staff_role() <> 'none') with check (public.staff_role() <> 'none');
 -- الموظف يغيّر الحالة بس. الإضافة والدفع عن طريق الدوال تحت
 revoke insert, update, delete on public.orders from anon, authenticated;
 grant update (status, updated_at) on public.orders to authenticated;
@@ -185,7 +185,7 @@ begin
   update public.orders set paid_at = now(), updated_at = now()
   where id = p_id and paid_at is null and status <> 'cancelled'
   returning * into o;
-  if not found then return; end if;
+  if not found then raise exception 'الطلب انلغى أو انسجل دفعه من قبل، حدّث الشاشة'; end if;
   select * into s from public.settings where id = 1;
   insert into public.sales (sale_date, product_id, product_name, qty, unit_price, unit_net, created_by)
   select (now() at time zone 'Asia/Riyadh')::date, i ->> 'id', trim((i ->> 'name') || ' ' || coalesce(i ->> 'size', '')),

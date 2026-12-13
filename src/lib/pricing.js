@@ -3,7 +3,8 @@ import { makeCalc, channelSetup, blendedVar, monthlyFixed, monthlyBase, piecesOf
 /* ───────── أدوات ───────── */
 const num0 = (v) => Number(v) || 0;
 export const ceilHalf = (x) => (Number.isFinite(x) ? Math.ceil(x * 2 - 1e-9) / 2 : x);
-export const todayISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
+// تاريخ اليوم بتوقيت الرياض (مثل القاعدة)، مهما كان توقيت جهاز المستخدم
+export const todayISO = () => new Date(Date.now() + 3 * 36e5).toISOString().slice(0, 10);
 export const addDays = (iso, n) => new Date(Date.parse(iso) + n * 864e5).toISOString().slice(0, 10);
 export const diffDays = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 

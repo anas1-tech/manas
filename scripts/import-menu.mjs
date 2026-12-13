@@ -1,10 +1,14 @@
 // يرفع القائمة الأولية لـ Supabase
-// الاستخدام: ADMIN_PASS=كلمة_المرور node scripts/import-menu.mjs
+// تحذير: يكتب فوق الأسعار والأقسام الحالية. الاستخدام: ADMIN_PASS=كلمة_المرور node scripts/import-menu.mjs --yes
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 import { toProducts, MENU_NOTE, ROWS } from '../data/menu-initial.mjs';
 
-const env = Object.fromEntries(readFileSync('.env.production.local', 'utf8').split('\n').filter((l) => l.includes('=')).map((l) => l.trim().split(/=(.*)/s).slice(0, 2)));
+if (!process.argv.includes('--yes')) {
+  console.error('تحذير: هذا السكربت يكتب فوق أسماء وأسعار وأقسام كل المنتجات الموجودة بالقائمة الأولية.\nلو متأكد شغّله مرة ثانية مع --yes');
+  process.exit(1);
+}
+const env = Object.fromEntries(readFileSync('.env.production.local', 'utf8').split(/\r?\n/).filter((l) => l.includes('=')).map((l) => l.trim().split(/=(.*)/s).slice(0, 2)));
 const sb = createClient(env.VITE_SUPABASE_URL, env.VITE_SUPABASE_KEY);
 const user = process.env.ADMIN_USER || 'admin@example.com';
 const { error: authErr } = await sb.auth.signInWithPassword({ email: user, password: process.env.ADMIN_PASS });

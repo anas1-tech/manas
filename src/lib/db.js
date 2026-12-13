@@ -3,8 +3,8 @@ import { DEFAULT_SETTINGS } from './calc.js';
 import { seedData } from './seed.js';
 import { asks } from './cupOptions.js';
 
-/** الصنف الموقوف (غير متوفر أو يُباع مع تعديل) ما نعرض سعراته ولا مسببات حساسيته */
-export const hideNutritionIfStopped = (it) => ((it.stock_status || 'ok') === 'ok' ? it : { ...it, calories: null, allergens: [] });
+/** الصنف غير المتوفر ما نعرض سعراته ولا مسببات حساسيته */
+export const hideNutritionIfStopped = (it) => (!['out', 'hidden'].includes(it.stock_status || 'ok') ? it : { ...it, calories: null, allergens: [] });
 
 const URL = import.meta.env.VITE_SUPABASE_URL;
 const KEY = import.meta.env.VITE_SUPABASE_KEY || import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -50,12 +50,12 @@ const remoteDb = {
     const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
     const [s, m, p, h, e, sa, mv, of, st, pr, as] = await Promise.all([
       supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
-      fetchAll('materials', (q) => q.order('name')),
-      fetchAll('products', (q) => q.order('sort').order('name')),
-      fetchAll('price_history', (q) => q.order('recorded_at')),
-      fetchAll('expenses', (q) => q.order('name')),
-      fetchAll('sales', (q) => q.gte('sale_date', since).order('sale_date')),
-      fetchAll('stock_moves', (q) => q.order('created_at')),
+      fetchAll('materials', (q) => q.order('name').order('id')),
+      fetchAll('products', (q) => q.order('sort').order('name').order('id')),
+      fetchAll('price_history', (q) => q.order('recorded_at').order('id')),
+      fetchAll('expenses', (q) => q.order('name').order('id')),
+      fetchAll('sales', (q) => q.gte('sale_date', since).order('sale_date').order('id')),
+      fetchAll('stock_moves', (q) => q.order('created_at').order('id')),
       fetchAll('supplier_prices', (q) => q.order('supplier')),
       fetchAll('staff', (q) => q.order('email')),
       fetchAll('promos', (q) => q.order('date_from', { ascending: false })),
@@ -73,8 +73,8 @@ const remoteDb = {
     if ([probe, probe2, probe3, probe4, probe5, probe6, probe7].some((r) => r.error)) markOutdated();
     const email = (await supabase.auth.getUser()).data.user?.email?.toLowerCase();
     const me = (st.data || []).find((x) => x.email.toLowerCase() === email);
-    // قبل التحديث: أي حساب يعتبر مدير (مثل ما كان)
-    const role = st.error ? 'admin' : me?.role || 'staff';
+    // لو ما قدرنا نقرأ الموظفين أو الحساب مو مسجل: بدون صلاحية (الأمان أول)
+    const role = st.error ? 'none' : me?.role || 'none';
     return {
       settings: { ...DEFAULT_SETTINGS, ...(s.data || {}) }, materials: m.data, products: p.data, history: h.data,
       expenses: e.data || [], sales: sa.data || [], moves: mv.data || [], offers: of.data || [], staff: st.data || [], promos: pr.data || [], assets: as.data || [],
@@ -294,7 +294,9 @@ const localDb = {
     return this._build(readLocal(), (await this.loadMenu()).items, Number(table) || 0, items, note, false);
   },
   _build(d, menu, tableNum, items, note, fill) {
+    if (!items.length || items.length > 30) throw new Error('عدد الأصناف غير صحيح');
     const lines = items.map(({ id, qty, sugar, herb, note: cupNote }) => {
+      if (!Number.isInteger(qty) || qty < 1 || qty > 20) throw new Error('الكمية غير صحيحة');
       const m = menu.find((x) => x.id === id);
       if (!m) throw new Error('فيه صنف ما عاد متوفر، حدّث الصفحة');
       if (m.stock_status === 'out') throw new Error(`غير متوفر: ${m.name} ${m.size || ''}`.trim());
@@ -333,7 +335,7 @@ const localDb = {
   async payOrder(id) {
     const d = readLocal();
     const o = d.orders.find((x) => x.id === id);
-    if (!o || o.paid_at || o.status === 'cancelled') return;
+    if (!o || o.paid_at || o.status === 'cancelled') throw new Error('الطلب انلغى أو انسجل دفعه من قبل، حدّث الشاشة');
     o.paid_at = new Date().toISOString();
     const s = d.settings;
     const day = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 10);

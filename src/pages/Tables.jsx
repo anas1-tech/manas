@@ -79,7 +79,7 @@ function TableCard({ table, shop, onRemove }) {
       <div style={{ fontWeight: 600 }}>صوّر الرمز واطلب من مكانك</div>
       <div className="muted small">الدفع على الكاشير</div>
       <div className="row no-print">
-        <a className="btn sm" href={url} target="_blank" rel="noreferrer">جرّبه</a>
+        <a className="btn sm" href={url} target="_blank" rel="noreferrer" title="تنبيه: الطلب التجريبي يوصل للمطبخ مثل الحقيقي، ألغه بعدها" onClick={(e) => { if (!window.confirm("الطلب التجريبي يوصل للمطبخ مثل الحقيقي. تكمل؟")) e.preventDefault(); }}>جرّبه</a>
         <button className="btn sm" onClick={download} aria-label={`تنزيل باركود طاولة ${table.num}`}><Download /> صورة</button>
         <button className="btn sm ghost danger" onClick={onRemove} aria-label={`احذف طاولة ${table.num}`}><Trash2 /></button>
       </div>

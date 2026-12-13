@@ -132,7 +132,7 @@ export default function Settings() {
             <p className="muted small" style={{ margin: 0 }}>افتح هالرابط على شاشة أو تلفزيون في المحل. يفتح بدون كلمة مرور ويتحدث كل دقيقة. فيه الأسعار بس، بدون التكاليف.</p>
             <div className="row">
               <Link to="/menu" className="btn" target="_blank"><Tv /> افتح المنيو</Link>
-              <button className="btn" onClick={() => { navigator.clipboard?.writeText(menuUrl); toast('انسخ الرابط'); }}><Copy /> انسخ الرابط</button>
+              <button className="btn" onClick={() => { navigator.clipboard?.writeText(menuUrl); toast('اننسخ الرابط'); }}><Copy /> انسخ الرابط</button>
               <button className="btn" onClick={() => navigate('/qr')}><QrCode /> طلب من الكاشير</button>
             </div>
           </section>

@@ -64,7 +64,7 @@ export default function Menu() {
   return (
     <div className={`menu-page${light ? ' light' : ''}${photos ? ' photos' : ''}`} dir={L === 'en' ? 'ltr' : 'rtl'}>
       <div className="menu-tools">
-        <button className="btn sm" onClick={() => navigate('/')}><ArrowRight size={16} /> رجوع</button>
+        <button className="btn sm" onClick={() => (window.history.length > 1 ? window.history.back() : navigate('/'))}><ArrowRight size={16} /> رجوع</button>
         <button className="btn sm" onClick={() => document.documentElement.requestFullscreen?.()}><Maximize size={16} /> ملء الشاشة</button>
         <button className="btn sm" onClick={() => setLight((v) => !v)}>{light ? <Moon size={16} /> : <Sun size={16} />} {light ? 'داكن' : 'فاتح'}</button>
         <button className="btn sm" onClick={() => setLang({ ar: 'both', both: 'en', en: 'ar' }[L])}><Languages size={16} /> {{ ar: 'عربي', both: 'عربي + EN', en: 'English' }[L]}</button>

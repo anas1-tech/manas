@@ -314,7 +314,7 @@ export function monthlyFixed(expenses, s) {
 /** ربح الكوب المتوسط: من مبيعات آخر 30 يوم إن وجدت، وإلا متوسط المنتجات */
 export function avgUnitProfit(calc, products, sales, s) {
   const v = s ? blendedVar(s) : { feeRate: 0, pack: 0 };
-  const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const since = new Date(Date.now() + 3 * 36e5 - 30 * 864e5).toISOString().slice(0, 10);
   let qty = 0, profit = 0;
   for (const sa of sales) {
     if (sa.sale_date < since) continue;
@@ -402,7 +402,7 @@ export function overheadInfo(expenses, s, sales, calc) {
   const fixed = monthlyFixed(expenses, s);
   const mode = s.overhead_mode || 'unit';
   // مبيعات آخر 30 يوم
-  const since = new Date(Date.now() - 30 * 864e5).toISOString().slice(0, 10);
+  const since = new Date(Date.now() + 3 * 36e5 - 30 * 864e5).toISOString().slice(0, 10);
   let soldQty = 0, soldNet = 0, firstDay = null;
   for (const sa of sales) {
     if (sa.sale_date < since) continue;
