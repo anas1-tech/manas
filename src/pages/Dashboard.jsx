@@ -183,7 +183,7 @@ function Business({ sales, expenses, calc, products, settings }) {
   return (
     <div className="stats" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', marginBottom: 16 }}>
       <div className="stat"><span>مبيعات اليوم</span><b className="num">{money(day.revenue)}</b><small>ربح <span className="num">{money(day.profit)}</span> · <span className="num">{num(day.qty, 0)}</span> حبة</small></div>
-      <div className="stat"><span>ربح هالشهر</span><b className="num" style={{ color: 'var(--good)' }}>{money(month.profit)}</b><small>من مبيعات <span className="num">{money(month.revenue)}</span></small></div>
+      <div className="stat"><span title="الربح = سعر البيع بدون ضريبة - تكلفة المواد. ما فيه رسوم الدفع والتغليف">ربح هالشهر (قبل الرسوم)</span><b className="num" style={{ color: 'var(--good)' }}>{money(month.profit)}</b><small>من مبيعات <span className="num">{money(month.revenue)}</span></small></div>
       <div className="stat"><span>بعد المصاريف</span><b className="num" style={{ color: month.profit - (fixed * 12 / 365) * Number(t.slice(8)) >= 0 ? 'var(--good)' : 'var(--bad)' }}>{fixed ? money(month.profit - (fixed * 12 / 365) * Number(t.slice(8))) : '—'}</b><small>{fixed ? 'من أول الشهر لليوم' : <Link to="/expenses">أضف المصاريف</Link>}</small></div>
       <div className="stat">
         <span>نقطة التعادل</span>

@@ -415,7 +415,8 @@ export function overheadInfo(expenses, s, sales, calc) {
   }
   // لو المبيعات أقل من 30 يوم نكبّرها لشهر كامل
   const days = firstDay ? Math.max(1, Math.round((Date.now() - new Date(firstDay)) / 864e5) + 1) : 0;
-  const scale = days ? 30 / Math.min(days, 30) : 0;
+  // أقل من أسبوع مبيعات: ما نعتمد عليها في توزيع المصاريف (تضخّم الشهر)، ونرجع للتقدير
+  const scale = days >= 7 ? 30 / Math.min(days, 30) : 0;
   const salesUnits = soldQty * scale;
   const salesNet = soldNet * scale;
   const expected = Number(s.expected_units) > 0 ? Number(s.expected_units) : null;

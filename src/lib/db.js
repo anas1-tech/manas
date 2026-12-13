@@ -48,16 +48,32 @@ async function fetchAll(table, build = (q) => q) {
 const remoteDb = {
   async loadAll() {
     const since = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
-    const [s, m, p, h, e, sa, mv, of, st, pr, as] = await Promise.all([
-      supabase.from('settings').select('*').eq('id', 1).maybeSingle(),
+    // الدور أول: غير المدير يقرأ من عروض (_safe) ما فيها سعر الشراء ولا التكاليف. لو العروض ما انعملت (012) نرجع للجدول.
+    const st = await fetchAll('staff', (q) => q.order('email'));
+    const email = (await supabase.auth.getUser()).data.user?.email?.toLowerCase();
+    const me = (st.data || []).find((x) => x.email.toLowerCase() === email);
+    const role = st.error ? 'none' : me?.role || 'none';
+    const safe = async (table, build) => {
+      if (role === 'admin') return fetchAll(table, build);
+      const r = await fetchAll(`${table}_safe`, build);
+      return r.error ? fetchAll(table, build) : r;
+    };
+    const settingsRow = async () => {
+      if (role !== 'admin') {
+        const r = await supabase.from('settings_safe').select('*').eq('id', 1).maybeSingle();
+        if (!r.error) return r;
+      }
+      return supabase.from('settings').select('*').eq('id', 1).maybeSingle();
+    };
+    const [s, m, p, h, e, sa, mv, of, , pr, as] = await Promise.all([
+      settingsRow(),
       fetchAll('materials', (q) => q.order('name').order('id')),
-      fetchAll('products', (q) => q.order('sort').order('name').order('id')),
+      safe('products', (q) => q.order('sort').order('name').order('id')),
       fetchAll('price_history', (q) => q.order('recorded_at').order('id')),
       fetchAll('expenses', (q) => q.order('name').order('id')),
-      fetchAll('sales', (q) => q.gte('sale_date', since).order('sale_date').order('id')),
+      safe('sales', (q) => q.gte('sale_date', since).order('sale_date').order('id')),
       fetchAll('stock_moves', (q) => q.order('created_at').order('id')),
       fetchAll('supplier_prices', (q) => q.order('supplier')),
-      fetchAll('staff', (q) => q.order('email')),
       fetchAll('promos', (q) => q.order('date_from', { ascending: false })),
       fetchAll('assets', (q) => q.order('name')),
     ]);
@@ -71,10 +87,6 @@ const remoteDb = {
     const probe6 = await supabase.from('products').select('buy_price,calories,allergens,ask_sugar,ask_herbs,stock_status,stock_note').limit(1);
     const probe7 = await supabase.from('orders').select('id').limit(1);
     if ([probe, probe2, probe3, probe4, probe5, probe6, probe7].some((r) => r.error)) markOutdated();
-    const email = (await supabase.auth.getUser()).data.user?.email?.toLowerCase();
-    const me = (st.data || []).find((x) => x.email.toLowerCase() === email);
-    // لو ما قدرنا نقرأ الموظفين أو الحساب مو مسجل: بدون صلاحية (الأمان أول)
-    const role = st.error ? 'none' : me?.role || 'none';
     return {
       settings: { ...DEFAULT_SETTINGS, ...(s.data || {}) }, materials: m.data, products: p.data, history: h.data,
       expenses: e.data || [], sales: sa.data || [], moves: mv.data || [], offers: of.data || [], staff: st.data || [], promos: pr.data || [], assets: as.data || [],
