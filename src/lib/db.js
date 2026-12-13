@@ -65,7 +65,7 @@ const remoteDb = {
       }
       return supabase.from('settings').select('*').eq('id', 1).maybeSingle();
     };
-    const [s, m, p, h, e, sa, mv, of, , pr, as] = await Promise.all([
+    const [s, m, p, h, e, sa, mv, of, pr, as] = await Promise.all([
       settingsRow(),
       fetchAll('materials', (q) => q.order('name').order('id')),
       safe('products', (q) => q.order('sort').order('name').order('id')),
