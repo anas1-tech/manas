@@ -123,6 +123,7 @@ export default function Settings() {
             <div className="row">
               <button className="btn" onClick={() => navigate('/report')}><Printer /> تقرير للطباعة أو PDF</button>
               <button className="btn" onClick={async () => (await xl()).downloadReport(calc, products)} disabled={!products.length}><FileSpreadsheet /> تقرير Excel</button>
+              <button className="btn" onClick={() => navigate('/rawaa')}><Upload /> استيراد مبيعات رواء</button>
             </div>
           </section>
 

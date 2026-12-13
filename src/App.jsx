@@ -32,6 +32,7 @@ import OrderMenu from './pages/OrderMenu.jsx';
 import Kitchen from './pages/Kitchen.jsx';
 import Tables from './pages/Tables.jsx';
 import Availability from './pages/Availability.jsx';
+import RawaaImport from './pages/RawaaImport.jsx';
 
 // [المسار، الاسم، الأيقونة، الصفحة، أدوار غير المدير اللي تشوفها، في شريط الجوال؟] (المدير يشوف كل شي)
 const NAV = [
@@ -51,7 +52,7 @@ const NAV = [
   ['/calculator', 'الحاسبة', CalcIcon, Calculator, ['staff', 'cashier'], false],
   ['/settings', 'الإعدادات', Gear, Settings, null, false],
 ];
-const EXTRA = { '/report': Report, '/qr': QR, '/more': More };
+const EXTRA = { '/report': Report, '/qr': QR, '/more': More, '/rawaa': RawaaImport };
 
 export default function App() {
   const path = usePath();
